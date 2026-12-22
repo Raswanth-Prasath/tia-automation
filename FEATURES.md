@@ -15,6 +15,7 @@ The only list of features for this software.
 
 ## Inbox (unsorted)
 - User login, needed before anyone else gets the tool. ITE values only for approved accounts, and everyone else types trips and pass-by.
+- Map view: one volume label for each movement, such as `AM (Mid-Day) [PM] {Saturday}`, with each peak period switched on or off. Sunday and school peak marks to confirm.
 
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
