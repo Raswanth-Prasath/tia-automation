@@ -1,0 +1,81 @@
+[Network]
+Network Settings
+RECORDNAME,DATA
+UTDFVERSION,8
+Metric,0
+PHF,0.92
+ScenarioDate,01/15/2026
+ScenarioTime,8:00 am
+
+[Nodes]
+Node Data
+INTID,TYPE,X,Y,Z,DESCRIPTION,CBD,Inside Radius,Outside Radius,Roundabout Lanes,Circle Speed
+10,0,0,0,0,Example Plaza (N),,,,,
+11,1,-700,-700,0,,,,,,
+12,1,700,700,0,,,,,,
+13,1,1000,0,0,,,,,,
+14,1,0,900,0,,,,,,
+15,1,-1000,0,0,,,,,,
+
+[Links]
+Link Data
+RECORDNAME,INTID,NB,SB,EB,WB,NE,NW,SE,SW
+Up ID,10,,14,15,13,11,,,12
+Lanes,10,,1,0,2,3,,,3
+Name,10,,,Example St,Example St,Diagonal Rd,,,Diagonal Rd
+Distance,10,,900,1000,1000,990,,,990
+Speed,10,,30,35,35,45,,,45
+Median,10,,0,12,12,12,,,*13
+Up ID,11,,,,,,,,10
+Lanes,11,,,,,,,,2
+Name,11,,,,,,,,Diagonal Rd
+Distance,11,,,,,,,,990
+Speed,11,,,,,,,,45
+Median,11,,,,,,,,12
+Up ID,12,,,,,10,,,
+Lanes,12,,,,,2,,,
+Name,12,,,,,Diagonal Rd,,,
+Distance,12,,,,,990,,,
+Speed,12,,,,,45,,,
+Median,12,,,,,12,,,
+Up ID,13,,,10,,,,,
+Lanes,13,,,1,,,,,
+Name,13,,,Example St,,,,,
+Distance,13,,,1000,,,,,
+Speed,13,,,35,,,,,
+Median,13,,,12,,,,,
+Up ID,14,10,,,,,,,
+Lanes,14,1,,,,,,,
+Name,14,,,,,,,,
+Distance,14,900,,,,,,,
+Speed,14,30,,,,,,,
+Median,14,0,,,,,,,
+Up ID,15,,,,10,,,,
+Lanes,15,,,,1,,,,
+Name,15,,,,Example St,,,,
+Distance,15,,,,1000,,,,
+Speed,15,,,,35,,,,
+Median,15,,,,12,,,,
+
+[Lanes]
+Lane Group Data
+RECORDNAME,INTID,NBL,NBT,NBR,SBL,SBT,SBR,SBR2,EBL2,EBL,EBT,EBR,WBL,WBT,WBR,NEL,NET,NER,NWL,NWT,NWR,SEL,SET,SER,SWL,SWT,SWR,PED,HOLD
+Up Node,10,,,,14,14,14,14,,,,,13,13,13,11,11,11,,,,,,,12,12,12,,
+Dest Node,10,,,,12,13,11,15,,,,,11,15,14,14,12,13,,,,,,,13,11,14,,
+Lanes,10,,,,0,1,0,0,,,,,1,1,1,1,2,0,,,,,,,1,2,0,,
+Phase1,10,,,,,8,,,,,,,4,4,4,5,2,,,,,,,,1,6,,3,
+Volume,10,,,,9,14,22,7,,,,,150,12,88,35,810,120,,,,,,,95,640,18,,
+PHF,10,,,,0.90,0.90,0.90,0.90,,,,,0.90,0.90,0.90,0.90,0.90,0.90,,,,,,,0.90,0.90,0.90,,
+HeavyVehicles,10,,,,2,2,2,2,,,,,2,2,2,2,2,2,,,,,,,2,2,2,,
+
+[Timeplans]
+Timing Plan Settings
+RECORDNAME,INTID,DATA
+Control Type,10,3
+Cycle Length,10,120.0
+
+[Phases]
+Phasing Data
+RECORDNAME,INTID,D1,D2,D3,D4,D5,D6,D7,D8
+MinGreen,10,5,10,,7,5,10,,7
+MaxGreen,10,15,45.5,,25,15,45.5,,25
