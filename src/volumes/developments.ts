@@ -7,6 +7,7 @@ import {
   internalCapture,
 } from './internalCapture.ts';
 import { findPassBy, type PassByTable, type TimePeriod } from './passByTable.ts';
+import { generateTrips, type TripDataChoice, type TripMethod, type TripTable } from './tripGeneration.ts';
 import { type InOut, reduceTrips, type TripInput } from './trips.ts';
 import { addVolumes, roundVolumes, type Volumes } from './volumes.ts';
 
@@ -20,16 +21,24 @@ export interface LandUseChange {
 }
 
 /** A share is a typed value, or 'automatic' to take it from the tables. */
-export interface LandUseTrips extends Omit<TripInput, 'internal' | 'passBy'> {
+export interface TripShares extends Omit<TripInput, 'in' | 'out' | 'internal' | 'passBy'> {
   internal: InOut | 'automatic';
   passBy: number | 'automatic';
 }
 
+/** Takes the trips from ITE data, using the land use's code and size. */
+export interface GeneratedFrom {
+  generate: Pick<TripDataChoice, 'setting' | 'subcategory' | 'periodCode'> & TripMethod;
+}
+
+/** Trips are typed as in and out, or generated. */
+export type LandUseTrips = TripShares & (InOut | GeneratedFrom);
+
 export interface LandUse {
   id: string;
-  /** ITE land use code. Needed for an automatic pass-by share. */
+  /** ITE land use code. Needed for generated trips and an automatic pass-by share. */
   code?: number;
-  /** Needed when the pass-by table has a rate for each range of sizes. */
+  /** Needed for generated trips, and when the pass-by table has a rate for each range of sizes. */
   size?: { amount: number; unit: string };
   /** Needed on every land use of a site with automatic internal capture. */
   captureGroup?: CaptureGroup;
@@ -68,6 +77,7 @@ export interface PhaseChoice {
 /** The tables behind automatic shares, and which of their periods this one is. */
 export interface AutomaticShares {
   timePeriod: TimePeriod;
+  trips?: TripTable;
   passBy?: PassByTable;
   capture?: CaptureTables;
 }
@@ -93,13 +103,32 @@ export function shareToAdd(phase: Phase, choice: PhaseChoice): number {
   return phase.openingYear < choice.countYear ? 0 : 1;
 }
 
+/** The trips of a land use before anything is taken off, typed or generated. */
+export function landUseTrips(use: LandUse, trips: LandUseTrips, automatic?: AutomaticShares): InOut {
+  if (!('generate' in trips)) return { in: trips.in, out: trips.out };
+  if (trips.alreadyRemoved.internal || trips.alreadyRemoved.passBy) {
+    throw new Error('Generated trips have nothing taken off yet');
+  }
+  if (use.code === undefined || !use.size) throw new Error('Generated trips need a land use code and a size');
+  if (!automatic?.trips) throw new Error('Generated trips need the trip generation data');
+  const { setting, subcategory, periodCode, ...method } = trips.generate;
+  const choice = { code: use.code, setting, subcategory, periodCode, unit: use.size.unit };
+  const result = generateTrips(automatic.trips, choice, use.size.amount, method);
+  if (!result.found) throw new Error(result.reason);
+  return { in: result.trips.in, out: result.trips.out };
+}
+
+/** The pass-by table shortens these units of the trip generation data. */
+const PASS_BY_UNITS: Record<string, string> = { '1000 Sq. Ft. GLA': 'k GLA', 'Vehicle Fueling Positions': 'VFP' };
+
 /** The pass-by share of a land use, typed or from the table. */
 export function passByShare(use: LandUse, trips: LandUseTrips, automatic?: AutomaticShares): number {
   if (trips.passBy !== 'automatic') return trips.passBy;
   if (trips.alreadyRemoved.passBy) throw new Error('The source already removed pass-by, so type the % that it used');
   if (use.code === undefined) throw new Error('Automatic pass-by needs a land use code');
   if (!automatic?.passBy) throw new Error('Automatic pass-by needs the pass-by table');
-  const result = findPassBy(automatic.passBy, use.code, automatic.timePeriod, use.size);
+  const size = use.size && { ...use.size, unit: PASS_BY_UNITS[use.size.unit] ?? use.size.unit };
+  const result = findPassBy(automatic.passBy, use.code, automatic.timePeriod, size);
   if (!result.found) throw new Error(`${result.reason}. Type a pass-by %`);
   return result.rate.share;
 }
@@ -130,8 +159,9 @@ export function siteCapture(
       if (typed.alreadyRemoved.internal || typed.alreadyRemoved.passBy) {
         throw new Error(`Automatic internal capture needs the trips of ${use.id} before anything was taken off`);
       }
+      const gross = landUseTrips(use, typed, automatic);
       const sum = trips[group] ?? { in: 0, out: 0 };
-      trips[group] = { in: sum.in + typed.in, out: sum.out + typed.out };
+      trips[group] = { in: sum.in + gross.in, out: sum.out + gross.out };
     }
   }
   const settings = development.capture?.[period] ?? { occupancy: {} };
@@ -171,13 +201,20 @@ export function developmentVolumes(
             throw new Error(`${name}: ${(error as Error).message}`, { cause: error });
           }
         };
+        const gross = inUse(() => landUseTrips(use, typed, automatic));
         const passBy = inUse(() => passByShare(use, typed, automatic));
         const internalShares = inUse(() => {
           if (internal !== 'automatic') return internal;
           capture ??= siteCapture(development, period, choice, automatic);
           return capture[use.captureGroup!];
         });
-        const trips = reduceTrips({ ...typed, internal: internalShares, passBy });
+        const trips = reduceTrips({
+          ...gross,
+          internal: internalShares,
+          passBy,
+          order: typed.order,
+          alreadyRemoved: typed.alreadyRemoved,
+        });
         const problems = distributionProblems(distribution);
         if (trips.passByCars > 0 && !distribution.routes.some((r) => r.kind === 'passBy')) {
           problems.push('There are pass-by cars but no pass-by routes');
