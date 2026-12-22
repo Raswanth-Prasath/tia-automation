@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { reduceTrips, type TripInput } from '../../src/volumes/trips.ts';
+
+const trips: TripInput = {
+  in: 200,
+  out: 160,
+  internal: { in: 0.25, out: 0.25 },
+  passBy: 0.2,
+  order: 'internal first',
+  alreadyRemoved: { internal: false, passBy: false },
+};
+
+const check = (changes: Partial<TripInput>, inbound: number, outbound: number, cars: number): void => {
+  const result = reduceTrips({ ...trips, ...changes });
+  expect(result.newTrips.in).toBeCloseTo(inbound, 9);
+  expect(result.newTrips.out).toBeCloseTo(outbound, 9);
+  expect(result.passByCars).toBeCloseTo(cars, 9);
+};
+
+describe('reduceTrips', () => {
+  it('takes internal capture first, then pass-by', () => check({}, 120, 96, 27));
+
+  it('can take both off the total', () => check({ order: 'both off total' }, 110, 88, 36));
+
+  it('gives the same answer whatever the source already took off', () => {
+    const removed = (internal: boolean, passBy: boolean) => ({ alreadyRemoved: { internal, passBy } });
+    check({ in: 150, out: 120, ...removed(true, false) }, 120, 96, 27);
+    check({ in: 160, out: 128, ...removed(false, true) }, 120, 96, 27);
+    check({ in: 120, out: 96, ...removed(true, true) }, 120, 96, 27);
+    const both = { order: 'both off total' as const };
+    check({ in: 150, out: 120, ...both, ...removed(true, false) }, 110, 88, 36);
+    check({ in: 160, out: 128, ...both, ...removed(false, true) }, 110, 88, 36);
+    check({ in: 110, out: 88, ...both, ...removed(true, true) }, 110, 88, 36);
+  });
+
+  it('allows a different internal capture for in and out', () =>
+    check({ internal: { in: 0.1, out: 0.2 }, passBy: 0 }, 180, 128, 0));
+
+  it('refuses shares typed as whole percentages, and shares that leave no trips', () => {
+    expect(() => reduceTrips({ ...trips, passBy: 20 })).toThrow('not a share');
+    expect(() =>
+      reduceTrips({ ...trips, order: 'both off total', internal: { in: 0.8, out: 0.8 } }),
+    ).toThrow('take away every trip');
+  });
+});
