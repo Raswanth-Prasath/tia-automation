@@ -1,0 +1,2 @@
+# Test files keep their exact bytes, including Windows line endings.
+/tests/fixtures/** -text
