@@ -96,6 +96,15 @@ describe('distributions', () => {
   });
 });
 
+describe('pass-by routes', () => {
+  it('asks which through movement the cars come off', () => {
+    const routes = [...homes.routes, route('passBy', 1, 'D NBR, D WBR')];
+    expect(distributionProblems({ id: 'x', routes })).toEqual([
+      'Route passBy D NBR, D WBR needs the through movement that its pass-by cars no longer make',
+    ]);
+  });
+});
+
 describe('developmentVolumes', () => {
   it('adds land uses that have different distributions', () => {
     const volumes = run([phase(2028, [use('homes', 'homes', typed(60, 0)), use('hotel', 'hotel', typed(40, 0))])], 2028);
