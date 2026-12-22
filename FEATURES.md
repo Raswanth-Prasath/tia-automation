@@ -14,7 +14,7 @@ The only list of features for this software.
 - Claude builds only from v1, top to bottom.
 
 ## Inbox (unsorted)
-- User login. ITE values only for approved accounts, and everyone else types trips and pass-by.
+- User login, needed before anyone else gets the tool. ITE values only for approved accounts, and everyone else types trips and pass-by.
 
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
