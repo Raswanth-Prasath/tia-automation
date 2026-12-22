@@ -19,7 +19,7 @@ The only list of features for this software.
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
 |---|---|---|---|
-| 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | In review. Not tried yet on a file exported straight from Synchro |
+| 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | In review. Works on a file saved by Synchro 12 |
 | 2 | Read 15-minute turning counts | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | Not started |
 | 3 | Assumptions in one place, each with a source and confirmed / to confirm | No calculation input is typed anywhere else | Not started |
 | 4 | Volume engine: count, growth, developments, No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Not started |
@@ -60,7 +60,8 @@ The only list of features for this software.
 - **The CSV has no map location.** Synchro puts 0,0 on its own default spot, so the aerial is wrong until the location is set in Synchro.
 - **A network far from 0,0 opens out of view.** Center new networks on 0,0. Never move an existing network's coordinates, or it will not match its aerial.
 - **Merge files do not need coordinates,** so none of this affects the scenario files.
-- **Still to confirm:** timing, phases and storage after opening.
+- **Timing, phases and storage survive opening.** A full-size combined CSV opened in Synchro 12 and saved again was the same, except for `SatFlowRTOR` at two unsignalized intersections.
+- **Still to confirm:** zones. The combined CSVs seen so far have no zone column.
 
 ## Done
 - Tested that Synchro can open a network written by the tool (Dec 22, 2026)
