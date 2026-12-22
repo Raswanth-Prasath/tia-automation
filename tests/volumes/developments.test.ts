@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type AutomaticShares,
   type Development,
   developmentVolumes,
   type LandUse,
+  type LandUseTrips,
   type Phase,
   shareToAdd,
 } from '../../src/volumes/developments.ts';
@@ -13,7 +15,8 @@ import {
   type Route,
   type RouteKind,
 } from '../../src/volumes/distribution.ts';
-import type { TripInput } from '../../src/volumes/trips.ts';
+import { readCaptureTables } from '../../src/volumes/internalCapture.ts';
+import { captureSheets } from './captureSheets.ts';
 
 const at = (text: string) => {
   const [intersection, movement] = text.split(' ') as [string, string];
@@ -26,7 +29,7 @@ const route = (kind: RouteKind, share: number, movements: string, leaves = ''): 
   movements: movements ? movements.split(', ').map(at) : [],
   ...(leaves ? { leaves: leaves.split(', ').map(at) } : {}),
 });
-const typed = (inbound: number, out: number, changes: Partial<TripInput> = {}): TripInput => ({
+const typed = (inbound: number, out: number, changes: Partial<LandUseTrips> = {}): LandUseTrips => ({
   in: inbound,
   out,
   internal: { in: 0, out: 0 },
@@ -56,7 +59,7 @@ const hotel: Distribution = {
     route('passBy', 0.5, 'D SBL, D WBL', 'D SBT'),
   ],
 };
-const use = (id: string, distribution: string, trips: TripInput, changes?: LandUse['changes']): LandUse => ({
+const use = (id: string, distribution: string, trips: LandUseTrips, changes?: LandUse['changes']): LandUse => ({
   id,
   distribution,
   trips: { AM: trips },
@@ -140,6 +143,61 @@ describe('developmentVolumes', () => {
     expect(() => run([phase(2028, [use('a', 'homes', typed(9, 9, { passBy: 0.2 }))])], 2028)).toThrow(
       'no pass-by routes',
     );
+  });
+});
+
+describe('automatic shares', () => {
+  const automatic: AutomaticShares = {
+    timePeriod: 'Weekday AM Peak Period',
+    passBy: {
+      problems: [],
+      rates: [{ code: 901, landUse: 'Made-up Shop', period: 'Weekday AM Peak Period', share: 0.2, sites: 3 }],
+    },
+    capture: readCaptureTables(captureSheets({ 'Residential Retail': [0.5, 0.25] })),
+  };
+  const one = { in: 1, out: 1 };
+  const both = { internal: 'automatic', passBy: 'automatic' } as const;
+  const shop = (trips: LandUseTrips): LandUse => ({ ...use('shop', 'hotel', trips), code: 901, captureGroup: 'Retail' });
+  const flats: LandUse = {
+    ...use('flats', 'homes', typed(0, 100, { internal: 'automatic' })),
+    captureGroup: 'Residential',
+  };
+  const site = (phases: Phase[]): Development => ({
+    id: 'site',
+    phases,
+    capture: { AM: { occupancy: { Retail: one, Residential: one } } },
+  });
+  const volumes = (development: Development, studyYear: number, tables = automatic) =>
+    developmentVolumes([development], [homes, hotel], 'AM', { studyYear, countYear: 2026 }, tables);
+
+  it('takes both shares from the tables, internal capture first', () => {
+    // 25 of the shop's 100 trips in come from the flats. Pass-by is 20% of the 75 left.
+    const d = volumes(site([phase(2028, [shop(typed(100, 0, both)), flats])]), 2028).D!;
+    expect(d.NBT).toBe(-4); // 75 x 0.2 / 2 = 7.5 cars, half from each direction
+    expect(d.WBR).toBeCloseTo(75 * 0.6 + 3.75, 0);
+  });
+
+  it('captures more when a later phase opens', () => {
+    const phases = [phase(2028, [shop(typed(100, 0, { internal: 'automatic' }))]), phase(2032, [flats])];
+    expect(volumes(site(phases), 2028)['1']!.NBT).toBe(10);
+    expect(volumes(site(phases), 2032)['1']!.NBT).toBe(8); // 7.5
+  });
+
+  it('uses a typed value instead of the table', () => {
+    const d = volumes(site([phase(2028, [shop(typed(100, 100, { passBy: 0.4 }))])]), 2028).D!;
+    expect(d.NBT).toBe(-20);
+  });
+
+  it('stops and says what to type when the tables cannot give a share', () => {
+    const noCode = { ...shop(typed(9, 9, both)), code: 902 };
+    expect(() => volumes(site([phase(2028, [noCode])]), 2028)).toThrow('no pass-by rate for land use 902. Type');
+    const midday: AutomaticShares = { ...automatic, timePeriod: 'Weekday Midday' };
+    const shopOnly = site([phase(2028, [shop(typed(9, 9, { internal: 'automatic' }))])]);
+    expect(() => volumes(shopOnly, 2028, midday)).toThrow('no rates for Weekday Midday');
+    const removed = typed(9, 9, { internal: 'automatic', alreadyRemoved: { internal: true, passBy: false } });
+    expect(() => volumes(site([phase(2028, [shop(removed)])]), 2028)).toThrow('before anything was taken off');
+    const { captureGroup: _, ...noGroup } = flats;
+    expect(() => volumes(site([phase(2028, [noGroup])]), 2028)).toThrow('Pick an internal capture group');
   });
 });
 
