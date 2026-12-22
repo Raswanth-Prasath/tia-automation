@@ -44,6 +44,9 @@ export function distributionProblems(distribution: Distribution): string[] {
   }
   for (const route of distribution.routes) {
     if (!(route.share >= 0 && route.share <= 1)) problems.push(`Route ${route.id} has a share of ${route.share}`);
+    if (route.kind === 'passBy' && route.movements.length > 0 && !route.leaves?.length) {
+      problems.push(`Route ${route.id} needs the through movement that its pass-by cars no longer make`);
+    }
   }
   for (const kind of ['in', 'out', 'passBy'] as const) {
     const routes = distribution.routes.filter((r) => r.kind === kind);

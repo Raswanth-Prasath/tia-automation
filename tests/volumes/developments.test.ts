@@ -7,6 +7,7 @@ import {
   type LandUseTrips,
   type Phase,
   shareToAdd,
+  type TripShares,
 } from '../../src/volumes/developments.ts';
 import {
   type Distribution,
@@ -29,7 +30,7 @@ const route = (kind: RouteKind, share: number, movements: string, leaves = ''): 
   movements: movements ? movements.split(', ').map(at) : [],
   ...(leaves ? { leaves: leaves.split(', ').map(at) } : {}),
 });
-const typed = (inbound: number, out: number, changes: Partial<LandUseTrips> = {}): LandUseTrips => ({
+const typed = (inbound: number, out: number, changes: Partial<TripShares> = {}): LandUseTrips => ({
   in: inbound,
   out,
   internal: { in: 0, out: 0 },
@@ -91,6 +92,15 @@ describe('distributions', () => {
     expect(distributionProblems({ id: 'x', routes: [route('in', 0.35, '1 EBR'), route('in', 0.3, '')] })).toEqual([
       'The in routes add up to 65%, not 100%',
       'The out routes add up to 0%, not 100%',
+    ]);
+  });
+});
+
+describe('pass-by routes', () => {
+  it('asks which through movement the cars come off', () => {
+    const routes = [...homes.routes, route('passBy', 1, 'D NBR, D WBR')];
+    expect(distributionProblems({ id: 'x', routes })).toEqual([
+      'Route passBy D NBR, D WBR needs the through movement that its pass-by cars no longer make',
     ]);
   });
 });
@@ -186,6 +196,35 @@ describe('automatic shares', () => {
   it('uses a typed value instead of the table', () => {
     const d = volumes(site([phase(2028, [shop(typed(100, 100, { passBy: 0.4 }))])]), 2028).D!;
     expect(d.NBT).toBe(-20);
+  });
+
+  it('generates trips from the code and size', () => {
+    const trips = {
+      problems: [],
+      dataSets: [
+        {
+          code: 901,
+          landUse: 'Made-up Shop',
+          setting: 'Rural',
+          subcategory: 'All Sites',
+          unit: '1000 Sq. Ft. GLA',
+          periodCode: 'TASIDE',
+          period: 'AM',
+          studies: 9,
+          averageRate: 4,
+          entering: 0.5,
+          sizes: { from: 1, to: 99 },
+        },
+      ],
+    };
+    const { in: _in, out: _out, ...shares } = typed(0, 0, { internal: 'automatic' }) as TripShares & { in: number; out: number };
+    const generate = { setting: 'Rural', subcategory: 'All Sites', periodCode: 'TASIDE', lowestR2: 0.75 };
+    const generated = { ...shop({ ...shares, generate }), size: { amount: 52, unit: '1000 Sq. Ft. GLA' } };
+    // 208 trips, so 104 in. A quarter of those, 26, come from the flats.
+    const d = volumes(site([phase(2028, [generated, flats])]), 2028, { ...automatic, trips }).D!;
+    expect(d.NBR! + d.SBL!).toBe(78);
+    const { size: _size, ...noSize } = generated;
+    expect(() => volumes(site([phase(2028, [noSize])]), 2028, { ...automatic, trips })).toThrow('code and a size');
   });
 
   it('stops and says what to type when the tables cannot give a share', () => {

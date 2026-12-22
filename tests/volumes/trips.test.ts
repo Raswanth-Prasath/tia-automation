@@ -36,6 +36,17 @@ describe('reduceTrips', () => {
   it('allows a different internal capture for in and out', () =>
     check({ internal: { in: 0.1, out: 0.2 }, passBy: 0 }, 180, 128, 0));
 
+  it('takes a typed number of pass-by cars off each direction', () => {
+    const cars = { passBy: { cars: 30 } };
+    check({ ...cars, internal: { in: 0, out: 0 } }, 170, 130, 30);
+    check(cars, 120, 90, 30);
+    check({ ...cars, in: 150, out: 120, alreadyRemoved: { internal: true, passBy: false } }, 120, 90, 30);
+    check({ ...cars, in: 170, out: 130, alreadyRemoved: { internal: false, passBy: true } }, 120, 90, 30);
+    check({ ...cars, in: 120, out: 90, alreadyRemoved: { internal: true, passBy: true } }, 120, 90, 30);
+    expect(() => reduceTrips({ ...trips, passBy: { cars: 121 } })).toThrow('only 120 external trips');
+    expect(() => reduceTrips({ ...trips, passBy: { cars: -1 } })).toThrow('not a number of pass-by cars');
+  });
+
   it('refuses shares typed as whole percentages, and shares that leave no trips', () => {
     expect(() => reduceTrips({ ...trips, passBy: 20 })).toThrow('not a share');
     expect(() =>
