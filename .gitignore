@@ -1,0 +1,55 @@
+# This tool is tested against real studies, and their files must never be committed.
+# Data files are ignored by type everywhere. Made-up data goes in tests/fixtures/,
+# which is the only place where .csv, .txt and .xlsx files can be committed.
+# Extensions are spelled [cC][sS][vV] because Synchro often writes them in capitals.
+
+# Finished studies used as local answer keys
+/reference_studies/
+
+# Workbooks
+*.[xX][lL][sS]
+*.[xX][lL][sS][xXmMbB]
+
+# Traffic counts, UTDF files and Synchro .txt reports
+*.[cC][sS][vV]
+*.[tT][sS][vV]
+*.[tT][xX][tT]
+*.[pP][dD][fF]
+
+# Synchro and SimTraffic files
+*.[sS][yY][nN]
+*.[sS][yY][0-9]
+*.[sS][iI][mM]
+*.[hH][sS][tT]
+
+# ITE trip generation data and other databases
+*.[dD][bB]
+*.[sS][qQ][lL][iI][tT][eE]*
+*.[mM][dD][bB]
+*.[aA][cC][cC][dD][bB]
+
+# Archives, which can hide any of the above
+*.[zZ][iI][pP]
+*.7[zZ]
+
+# Made-up test data only
+!/tests/fixtures/**/*.[cC][sS][vV]
+!/tests/fixtures/**/*.[tT][xX][tT]
+!/tests/fixtures/**/*.[xX][lL][sS][xX]
+
+# Office lock files, listed last so the exceptions above can't bring them back
+~$*
+
+# Secrets and personal settings
+.env
+.env.*
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Build output and system files
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+Thumbs.db

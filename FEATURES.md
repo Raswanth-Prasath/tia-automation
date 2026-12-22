@@ -1,0 +1,67 @@
+# TIA / Synchro automation: features
+
+The only list of features for this software.
+
+**Aim:** automate the calculations between raw data and Synchro. Raw data in, Synchro merge files out, results back. It does not replace Synchro, SIDRA or VISSIM.
+**Scope:** works for any traffic impact study, corridor study or Synchro network. No project names, client data or location-specific logic in this file or the code.
+
+**v1 goal:** ship by Mar 31, 2027 and use it on a live study.
+**v1 test:** does it remove typing, copying or rework between the counts and Synchro? If not, it goes in Later.
+
+## Rules
+- New ideas go in Inbox, one line each. Sort it once a week.
+- After v1 is locked, adding a feature means moving one out.
+- Claude builds only from v1, top to bottom.
+
+## Inbox (unsorted)
+- 
+
+## v1 (build in this order)
+| # | Feature | Done when | Status |
+|---|---|---|---|
+| 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | Next |
+| 2 | Read 15-minute turning counts | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | Not started |
+| 3 | Assumptions in one place, each with a source and confirmed / to confirm | No calculation input is typed anywhere else | Not started |
+| 4 | Volume engine: count, growth, developments, No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Not started |
+| 5 | Trip routing on any network, with manual override per route | Trips in = trips out at every node, apart from driveways and gateways | Not started |
+| 6 | Access changes: blocked turns rerouted through a U-turn | U-turns are added to the left turn in Synchro | Not started |
+| 7 | Write merge files: one per scenario and peak hour, chosen records only | File merges into Synchro with no manual edits | Not started |
+| 8 | Out-of-date tracking | Changing an input flags only the files whose volumes changed | Not started |
+| 9 | Checks, each year against its own network | No check compares a future year with today's network | Not started |
+| 10 | Read Synchro .txt reports: LOS, delay, 95% queue. Signals need two reports: HCM 7th and Lanes, Volumes, Timings (HCM has no 95% queue) | Every value matches the report it came from; an unreadable or missing intersection stops the import | First reader works on signal and two-way stop samples, not in this repository yet. Needs all-way stop and roundabout samples |
+| 10b | One method per intersection: HCM 7th where every scenario has it, otherwise Synchro's own delay and LOS for all scenarios. No note needed in the report; the tool still shows which was used | No Build and Build never mix methods at one intersection | First version works, not in this repository yet |
+| 11 | Simple UI with a Table / Map switch (only after #4 passes) | A full study runs without touching code | Not started |
+
+## Next, right after v1
+- **Compare with Synchro:** export a scenario after merging and confirm the volumes landed in the right one.
+- **What to look at:** list where LOS misses the target or the queue is longer than the lane, with ideas to test. The engineer decides.
+- **Start a new Synchro network from OSM:** draft speeds and through lanes, engineer checks each road, lane width defaults to 12 ft, then write one combined file to open in Synchro. See Synchro facts below.
+- **Report tables:** LOS and volume tables for Word, volume figures for CAD.
+- **Two-way stop quick check:** estimate HCM 7th delay, LOS and queue before running Synchro. Screening only, not for the report.
+
+## Later
+- **Trip generation link:** ITE data straight into the engine. Confirm the ITE license first and keep the .db out of Git.
+- **Signal warrants, turn lanes and storage:** use the same volumes.
+- **Agency rules stored as data:** National > State > County > City.
+- **Read PDF reports,** only if .txt is not available.
+- **Lane editor and side-by-side options.** Synchro stays the place to draw lanes for now.
+- **SIDRA and VISSIM exports.**
+- **Research: HCM 7th and NEMA phasing.** Find which phasing setups make the HCM report fail, and whether the tool can warn before the run.
+
+## Never
+- Calculate reported delay or LOS. Synchro does that.
+- Decide distribution percentages or turn bay geometry. The engineer does that.
+- Use AI inside the calculations.
+- Fill a missing speed or lane with a silent guess.
+
+## Synchro facts (from our Synchro 12 tests and the Synchro guides)
+- **Open, not Merge, creates a network.** File > Open, type Comma Delimited. Merge only updates nodes that already exist (from the guides, not tested).
+- **A combined CSV written outside Synchro opens** with nodes, links, lanes, street names and volumes. Tested on a small made-up network and a full-size one.
+- **The CSV has no map location.** Synchro puts 0,0 on its own default spot, so the aerial is wrong until the location is set in Synchro.
+- **A network far from 0,0 opens out of view.** Center new networks on 0,0. Never move an existing network's coordinates, or it will not match its aerial.
+- **Merge files do not need coordinates,** so none of this affects the scenario files.
+- **Still to confirm:** timing, phases and storage after opening.
+
+## Done
+- Tested that Synchro can open a network written by the tool (Dec 22, 2026)
+- First Synchro .txt report reader: signals and two-way stops, not in this repository yet (Dec 22, 2026)
