@@ -23,7 +23,7 @@ export interface LandUseChange {
 /** A share is a typed value, or 'automatic' to take it from the tables. */
 export interface TripShares extends Omit<TripInput, 'in' | 'out' | 'internal' | 'passBy'> {
   internal: InOut | 'automatic';
-  passBy: number | 'automatic';
+  passBy: TripInput['passBy'] | 'automatic';
 }
 
 /** Takes the trips from ITE data, using the land use's code and size. */
@@ -121,8 +121,8 @@ export function landUseTrips(use: LandUse, trips: LandUseTrips, automatic?: Auto
 /** The pass-by table shortens these units of the trip generation data. */
 const PASS_BY_UNITS: Record<string, string> = { '1000 Sq. Ft. GLA': 'k GLA', 'Vehicle Fueling Positions': 'VFP' };
 
-/** The pass-by share of a land use, typed or from the table. */
-export function passByShare(use: LandUse, trips: LandUseTrips, automatic?: AutomaticShares): number {
+/** The pass-by of a land use, typed or from the table. */
+export function passByShare(use: LandUse, trips: LandUseTrips, automatic?: AutomaticShares): TripInput['passBy'] {
   if (trips.passBy !== 'automatic') return trips.passBy;
   if (trips.alreadyRemoved.passBy) throw new Error('The source already removed pass-by, so type the % that it used');
   if (use.code === undefined) throw new Error('Automatic pass-by needs a land use code');

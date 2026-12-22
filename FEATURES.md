@@ -14,7 +14,7 @@ The only list of features for this software.
 - Claude builds only from v1, top to bottom.
 
 ## Inbox (unsorted)
-- 
+- User login. ITE values only for approved accounts, and everyone else types trips and pass-by.
 
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
@@ -22,7 +22,7 @@ The only list of features for this software.
 | 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | Done. Works on a file saved by Synchro 12 |
 | 2 | Read 15-minute turning counts | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | Not started |
 | 3 | Assumptions in one place, each with a source and confirmed / to confirm | No calculation input is typed anywhere else | Not started |
-| 4 | Volume engine: count, balancing (option), growth by future year, developments by phase and land use code, pass-by and internal capture typed or automatic from the user's ITE and NCHRP 684 files, construction traffic (option), No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Written up to the scenario volumes. Matches one workbook on every movement; needs a second network |
+| 4 | Volume engine: count, balancing (option), growth by future year, developments by phase and land use code, trips typed or generated from the user's ITE file, pass-by and internal capture typed or automatic from the user's ITE and NCHRP 684 files, construction traffic (option), No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Written up to the scenario volumes. Matches one workbook on every movement; needs a second network |
 | 5 | Trip routing on any network, with manual override per route | Trips in = trips out at every node, apart from driveways and gateways | Not started |
 | 6 | Access changes: blocked turns rerouted through a U-turn | U-turns are added to the left turn in Synchro | Not started |
 | 7 | Write merge files: one per scenario and peak hour, chosen records only | File merges into Synchro with no manual edits | Not started |
@@ -40,7 +40,7 @@ The only list of features for this software.
 - **Two-way stop quick check:** estimate HCM 7th delay, LOS and queue before running Synchro. Screening only, not for the report.
 
 ## Later
-- **Trip generation link:** ITE data straight into the engine. Confirm the ITE license first and keep the .db out of Git.
+- **Shared ITE data:** ITE values for more than one person. Confirm the ITE license first and keep the data out of Git.
 - **Signal warrants, turn lanes and storage:** use the same volumes.
 - **Agency rules stored as data:** National > State > County > City.
 - **Read PDF reports,** only if .txt is not available.

@@ -8,7 +8,8 @@ export interface InOut {
 export interface TripInput extends InOut {
   /** Internal capture share, which can differ for in and out. */
   internal: InOut;
-  passBy: number;
+  /** A share of the external trips, or the number of cars turning in, which also turn back out. */
+  passBy: number | { cars: number };
   /**
    * 'internal first' applies pass-by to the trips left after internal capture.
    * 'both off total' takes both shares off the total trips.
@@ -31,9 +32,11 @@ export function reduceTrips(trips: TripInput): ReducedTrips {
   for (const value of [trips.in, trips.out]) {
     if (!Number.isFinite(value) || value < 0) throw new Error(`${value} is not a number of trips`);
   }
-  for (const share of [internal.in, internal.out, passBy]) {
+  const typedCars = typeof passBy === 'object';
+  for (const share of [internal.in, internal.out, ...(typedCars ? [] : [passBy])]) {
     if (!(share >= 0 && share < 1)) throw new Error(`${share} is not a share between 0 and 1`);
   }
+  if (typedCars) return takeCarsOff(trips, passBy.cars);
 
   const oneWay = (typed: number, internalShare: number): { fresh: number; passing: number } => {
     if (order === 'internal first') {
@@ -54,4 +57,18 @@ export function reduceTrips(trips: TripInput): ReducedTrips {
     newTrips: { in: inbound.fresh, out: outbound.fresh },
     passByCars: (inbound.passing + outbound.passing) / 2,
   };
+}
+
+/** Internal capture first, then a typed number of pass-by cars off each direction. */
+function takeCarsOff({ internal, alreadyRemoved, ...typed }: TripInput, cars: number): ReducedTrips {
+  if (!Number.isFinite(cars) || cars < 0) throw new Error(`${cars} is not a number of pass-by cars`);
+  const oneWay = (trips: number, internalShare: number): number => {
+    if (alreadyRemoved.internal && alreadyRemoved.passBy) return trips;
+    const external = alreadyRemoved.internal
+      ? trips
+      : (alreadyRemoved.passBy ? trips + cars : trips) * (1 - internalShare);
+    if (cars > external) throw new Error(`There are ${cars} pass-by cars but only ${external} external trips one way`);
+    return external - cars;
+  };
+  return { newTrips: { in: oneWay(typed.in, internal.in), out: oneWay(typed.out, internal.out) }, passByCars: cars };
 }
