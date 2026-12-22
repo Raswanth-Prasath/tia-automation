@@ -19,7 +19,7 @@ The only list of features for this software.
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
 |---|---|---|---|
-| 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | In review. Works on a file saved by Synchro 12 |
+| 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | Done. Works on a file saved by Synchro 12 |
 | 2 | Read 15-minute turning counts | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | Not started |
 | 3 | Assumptions in one place, each with a source and confirmed / to confirm | No calculation input is typed anywhere else | Not started |
 | 4 | Volume engine: count, growth, developments, No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Not started |
