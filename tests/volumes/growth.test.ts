@@ -1,37 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { fallingGrowth, type GrowthPeriod, growthFactor, grownVolumes } from '../../src/volumes/growth.ts';
+import { fallingGrowth, type Growth, growthFactor, grownVolumes } from '../../src/volumes/growth.ts';
 import { round, roundToTotal } from '../../src/volumes/rounding.ts';
 
-const period = (from: number, to: number, rate: number, method: GrowthPeriod['method'] = 'compounded') => ({
-  from,
-  to,
-  rate,
-  method,
-});
+const growth = (from: number, to: number, rate: number, method: Growth['method'] = 'compounded') =>
+  growthFactor({ from, to, rate, method });
 
 describe('growthFactor', () => {
   it('compounds', () => {
-    expect(growthFactor([period(2026, 2036, 0.02)])).toBeCloseTo(1.21899, 5);
+    expect(growth(2026, 2036, 0.02)).toBeCloseTo(1.21899, 5);
   });
 
   it('can be linear', () => {
-    expect(growthFactor([period(2026, 2036, 0.02, 'linear')])).toBeCloseTo(1.2, 10);
-  });
-
-  it('can change rate or method partway', () => {
-    expect(growthFactor([period(2026, 2031, 0.04), period(2031, 2046, 0.015)])).toBeCloseTo(1.5211, 5);
-    expect(growthFactor([period(2026, 2031, 0.04), period(2031, 2046, 0.015, 'linear')])).toBeCloseTo(1.4904, 5);
+    expect(growth(2026, 2036, 0.02, 'linear')).toBeCloseTo(1.2, 10);
   });
 
   it('is 1 when no years pass', () => {
-    expect(growthFactor([period(2026, 2026, 0.02)])).toBe(1);
+    expect(growth(2026, 2026, 0.02)).toBe(1);
   });
 
-  it('refuses gaps, reversed years and rates typed as whole percentages', () => {
-    expect(() => growthFactor([period(2026, 2030, 0.02), period(2031, 2040, 0.02)])).toThrow('starts again in 2031');
-    expect(() => growthFactor([period(2030, 2026, 0.02)])).toThrow('cannot run');
-    expect(() => growthFactor([period(2026, 2030, 2)])).toThrow('not a share');
-    expect(() => growthFactor([])).toThrow('at least one');
+  it('refuses reversed years, rates typed as whole percentages, and negative volumes', () => {
+    expect(() => growth(2030, 2026, 0.02)).toThrow('cannot run');
+    expect(() => growth(2026, 2030, 2)).toThrow('not a share');
+    expect(() => growth(2026, 2046, -0.06, 'linear')).toThrow('makes the volumes negative');
   });
 
   it('flags a later year with a lower factor', () => {

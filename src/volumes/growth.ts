@@ -1,35 +1,22 @@
 import { round } from './rounding.ts';
 
-/** One period of years with its own rate. A rate of 2% is 0.02. */
-export interface GrowthPeriod {
+/** Growth to one future year. Each future year can have its own rate and method. A rate of 2% is 0.02. */
+export interface Growth {
   from: number;
   to: number;
   rate: number;
   method: 'compounded' | 'linear';
 }
 
-/**
- * Step 6. The growth factor from the first year to the last.
- * One period is the usual case. With more, their factors are multiplied.
- */
-export function growthFactor(periods: GrowthPeriod[]): number {
-  if (periods.length === 0) throw new Error('Growth needs at least one period');
-  let factor = 1;
-  periods.forEach((period, i) => {
-    const { from, to, rate, method } = period;
-    if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) {
-      throw new Error(`Growth cannot run from ${from} to ${to}`);
-    }
-    if (!(rate > -1 && rate < 1)) throw new Error(`A growth rate of ${rate} is not a share such as 0.02`);
-    const previous = periods[i - 1];
-    if (previous && previous.to !== from) {
-      throw new Error(`Growth stops in ${previous.to} but starts again in ${from}`);
-    }
-    const years = to - from;
-    const step = method === 'compounded' ? (1 + rate) ** years : 1 + rate * years;
-    if (step < 0) throw new Error(`Growth from ${from} to ${to} makes the volumes negative`);
-    factor *= step;
-  });
+/** Step 6. The growth factor from the first year to the last. */
+export function growthFactor({ from, to, rate, method }: Growth): number {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) {
+    throw new Error(`Growth cannot run from ${from} to ${to}`);
+  }
+  if (!(rate > -1 && rate < 1)) throw new Error(`A growth rate of ${rate} is not a share such as 0.02`);
+  const years = to - from;
+  const factor = method === 'compounded' ? (1 + rate) ** years : 1 + rate * years;
+  if (factor < 0) throw new Error(`Growth from ${from} to ${to} makes the volumes negative`);
   return factor;
 }
 
