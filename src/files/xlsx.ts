@@ -110,18 +110,24 @@ const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
 const SHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 const HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
-/** Writes a blank count template: the header rows, with DATE and TIME columns formatted for typing. */
+/** Writes a count template: the header rows, any numbers filled in below them, and DATE and TIME columns formatted for typing. */
 export function writeTemplateXlsx(sheets: readonly Sheet[]): Uint8Array {
   const letter = (index: number): string =>
     index < 26 ? String.fromCharCode(65 + index) : letter(Math.floor(index / 26) - 1) + letter(index % 26);
   const sheetXml = ({ rows }: Sheet): string => {
     const headers = (rows[0] ?? []).map(String);
+    const styles = headers.map((h) => (h === 'DATE' ? 1 : h === 'TIME' ? 2 : 3));
     const columns = headers.map((h, i) => {
-      const [width, style] = h === 'DATE' ? [12, 1] : h === 'TIME' ? [8, 2] : [Math.max(7, h.length + 2), 3];
+      const style = styles[i];
+      const width = style === 1 ? 12 : style === 2 ? 8 : Math.max(7, h.length + 2);
       return `<col min="${i + 1}" max="${i + 1}" width="${width}" style="${style}" customWidth="1"/>`;
     });
     const cells = headers.map((h, i) => `<c r="${letter(i)}1" s="4" t="inlineStr"><is><t>${escapeXml(h)}</t></is></c>`);
-    return `${HEADER}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>${columns.join('')}</cols><sheetData><row r="1">${cells.join('')}</row></sheetData></worksheet>`;
+    const body = rows.slice(1).map((row, r) => {
+      const values = row.map((v, i) => (typeof v === 'number' ? `<c r="${letter(i)}${r + 2}" s="${styles[i]}"><v>${v}</v></c>` : ''));
+      return `<row r="${r + 2}">${values.join('')}</row>`;
+    });
+    return `${HEADER}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>${columns.join('')}</cols><sheetData><row r="1">${cells.join('')}</row>${body.join('')}</sheetData></worksheet>`;
   };
   const format = (numberFormat: number, font = 0) =>
     `<xf numFmtId="${numberFormat}" fontId="${font}" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>`;
