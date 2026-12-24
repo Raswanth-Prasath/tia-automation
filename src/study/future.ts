@@ -109,7 +109,7 @@ const sum = (volumes: Record<string, number>): number => Object.values(volumes).
 /** Everything the Growth and PHF screen shows. */
 export function findFuture(study: Study, results: Omit<Results, 'future'>): Future {
   const errors: string[] = [];
-  const settingsSignature = JSON.stringify([study.phfMethod, study.cutoff.trim(), study.defaultTruckPercent.trim()]);
+  const settingsSignature = JSON.stringify([study.phfMethod, study.cutoff.trim(), study.defaultTruckPercent.trim(), study.uncountedPhf.trim(), study.uncountedTrucks.trim()]);
   const settingsConfirmed = readSettings(study) !== null && study.settingsConfirmed === settingsSignature;
 
   const dated = datedYears(results);

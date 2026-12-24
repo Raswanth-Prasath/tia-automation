@@ -87,7 +87,6 @@ export function NetworkMap({ network, height = 520, focus, label, children }: {
     const node = nodes.find((n) => n.id === focus);
     if (node && camera) setCamera({ ...camera, x: width / 2 - camera.zoom * node.x, y: height / 2 + camera.zoom * node.y });
     // Only a new focus moves the map.
-    // eslint-disable-next-line
   }, [focus]);
 
   const down = (e: PointerEvent) => { drag.current = { from: { x: e.clientX, y: e.clientY }, camera: now, moved: false }; };

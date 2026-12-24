@@ -75,6 +75,14 @@ export function Growth({ study, results, edit }: Props) {
               value={study.defaultTruckPercent} onChange={(e) => set({ defaultTruckPercent: e.target.value }, 'default hv')} />
             <span>% HV</span>
           </div>
+          <div>
+            <span>Intersections without a count: PHF</span>
+            <input type="text" inputMode="decimal" aria-label="PHF without a count" className={study.uncountedPhf.trim() === '' ? 'missing' : ''} value={study.uncountedPhf}
+              onChange={(e) => set({ uncountedPhf: e.target.value }, 'uncounted phf')} />
+            <input type="text" inputMode="numeric" aria-label="HV % without a count" className={study.uncountedTrucks.trim() === '' ? 'missing' : ''} value={study.uncountedTrucks}
+              onChange={(e) => set({ uncountedTrucks: e.target.value }, 'uncounted hv')} />
+            <span>% HV</span>
+          </div>
         </div>
 
         <Balance study={study} results={results} edit={edit} />
