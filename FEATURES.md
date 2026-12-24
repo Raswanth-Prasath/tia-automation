@@ -15,12 +15,15 @@ The only list of features for this software.
 
 ## Inbox (unsorted)
 - User login, needed before anyone else gets the tool. ITE values only for approved accounts, and everyone else types trips and pass-by.
+- Map view: one volume label for each movement, such as `AM (Mid-Day) [PM] {Saturday}`, with each peak period switched on or off. Sunday and school peak marks to confirm.
+- Lanes view, read only: one intersection drawn from the loaded Synchro file, with lanes, storage, taper, speed and signal or stop control. Missing values are flagged.
+- Diverted trips: cars already on nearby roads that change route to visit the site, handled apart from pass-by.
 
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
 |---|---|---|---|
 | 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | Done. Works on a file saved by Synchro 12 |
-| 2 | Read 15-minute turning counts, from the tool's own Excel template or a vendor's file | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | The template reader is written. Vendor files not started |
+| 2 | Read 15-minute turning counts, from the tool's own Excel template or a vendor's file | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | The template and its Setup and Counts screens are written. Vendor files not started |
 | 3 | Assumptions in one place, each with a source and confirmed / to confirm | No calculation input is typed anywhere else | Not started |
 | 4 | Volume engine: count, balancing (option), new driveways without a count, growth by future year, developments by phase and land use code, trips typed or generated from the user's ITE file, pass-by and internal capture typed or automatic from the user's ITE and NCHRP 684 files, construction traffic (option), No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Written up to the scenario volumes. Matches one workbook on every movement; needs a second network |
 | 5 | Trip routing on any network, with manual override per route | Trips in = trips out at every node, apart from driveways and gateways | Paths between picked nodes and their movements are written. The screen and the in = out check are next |
@@ -30,7 +33,7 @@ The only list of features for this software.
 | 9 | Checks, each year against its own network | No check compares a future year with today's network | Not started |
 | 10 | Read Synchro .txt reports: LOS, delay, 95% queue. Signals need two reports: HCM 7th and Lanes, Volumes, Timings (HCM has no 95% queue) | Every value matches the report it came from; an unreadable or missing intersection stops the import | First reader works on signal and two-way stop samples, not in this repository yet. Needs all-way stop and roundabout samples |
 | 10b | One method per intersection: HCM 7th where every scenario has it, otherwise Synchro's own delay and LOS for all scenarios. No note needed in the report; the tool still shows which was used | No Build and Build never mix methods at one intersection | First version works, not in this repository yet |
-| 11 | Simple UI with a Table / Map switch (only after #4 passes) | A full study runs without touching code | Not started |
+| 11 | Simple UI with a Table / Map switch (only after #4 passes) | A full study runs without touching code | In progress: Setup and Counts |
 
 ## Next, right after v1
 - **Compare with Synchro:** export a scenario after merging and confirm the volumes landed in the right one.

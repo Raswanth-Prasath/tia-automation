@@ -72,7 +72,9 @@ export function readTripTable(sheets: readonly Sheet[]): TripTable {
     rows.slice(top + 1).forEach((row, i) => {
       const cell = (column: (typeof COLUMNS)[number]): unknown => row[at.get(column)!];
       if (row.every(isBlank) || cell('Trip Type') !== 'Vehicle') return;
-      const problem = (text: string): void => void problems.push(`${name} row ${top + i + 2}: ${text}`);
+      const problem = (text: string): void => {
+        problems.push(`${name} row ${top + i + 2} (${cell('Land Use')}, ${cell('Time Period')}): ${text}`);
+      };
 
       const landUse = /^(\d+) - (.+)$/.exec(String(cell('Land Use')));
       const texts = (['Setting', 'Subcategory', 'Independent Variable', 'Time Period Code', 'Time Period'] as const).map(cell);
