@@ -20,7 +20,7 @@ export interface FactorSettings {
 }
 
 /** The rule that gave a value, so the engineer can trace it. */
-export type PhfRule = 'approach' | 'intersection' | 'no vehicles';
+export type PhfRule = 'entered' | 'approach' | 'intersection' | 'default' | 'no vehicles';
 export type TruckRule = 'entered' | 'movement' | 'approach' | 'default' | 'missing';
 
 export interface MovementFactors {
@@ -111,6 +111,38 @@ export function peakHourFactors(
       truckPercent: percent,
       truckRule,
       pedestrians: conflictingPedestrians(rows, group[0]!),
+    };
+  });
+}
+
+/** PHF and truck % for an intersection with no count, such as a new driveway. */
+export interface UncountedSettings {
+  phf: number;
+  truckPercent: number;
+  /** Typed by the engineer, by movement id. They always win. */
+  enteredPhf?: Record<string, number>;
+  enteredTruckPercent?: Record<string, number>;
+}
+
+/** Starting values that the engineer can change. */
+export const UNCOUNTED_DEFAULTS: Readonly<UncountedSettings> = { phf: 0.92, truckPercent: 2 };
+
+/** Steps 3 to 5 where there is no count. Pedestrians stay null, because nobody counted them. */
+export function uncountedFactors(
+  movements: Movement[],
+  settings: UncountedSettings = UNCOUNTED_DEFAULTS,
+): MovementFactors[] {
+  return groupMovements(movements).map((group) => {
+    const id = group[0]!.id;
+    const phf = settings.enteredPhf?.[id];
+    const truckPercent = settings.enteredTruckPercent?.[id];
+    return {
+      movements: ids(group),
+      phf: phf ?? settings.phf,
+      phfRule: phf === undefined ? 'default' : 'entered',
+      truckPercent: truckPercent ?? settings.truckPercent,
+      truckRule: truckPercent === undefined ? 'default' : 'entered',
+      pedestrians: null,
     };
   });
 }
