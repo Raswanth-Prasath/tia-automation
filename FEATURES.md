@@ -17,6 +17,7 @@ The only list of features for this software.
 - User login, needed before anyone else gets the tool. ITE values only for approved accounts, and everyone else types trips and pass-by.
 - Map view: one volume label for each movement, such as `AM (Mid-Day) [PM] {Saturday}`, with each peak period switched on or off. Sunday and school peak marks to confirm.
 - Lanes view, read only: one intersection drawn from the loaded Synchro file, with lanes, storage, taper, speed and signal or stop control. Missing values are flagged.
+- Diverted trips: cars already on nearby roads that change route to visit the site, handled apart from pass-by.
 
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
