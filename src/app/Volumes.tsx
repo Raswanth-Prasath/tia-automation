@@ -44,6 +44,7 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
   const [periodId, setPeriod] = useState('');
   const [node, setNode] = useState('');
   const [movement, setMovement] = useState('');
+  const [focus, setFocus] = useState<number>();
   const [off, setOff] = useState<string[]>([]);
   const names = [...new Set(scenarios.map((s) => s.scenario.name))];
   const picked = names.includes(name) ? name : names.at(-1);
@@ -85,7 +86,7 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
         </div>
         <div className="row middle">
           <Segments label="Period" value={period.id} onPick={setPeriod} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
-          <select className="auto" aria-label="Intersection" value={at?.id} onChange={(e) => { setNode(e.target.value); setMovement(''); }}>
+          <select className="auto" aria-label="Intersection" value={at?.id} onChange={(e) => { setNode(e.target.value); setMovement(''); setFocus(Number(e.target.value)); }}>
             {intersections.map((i) => <option key={i.id} value={i.id}>{i.id}  {nodeName(network, Number(i.id))}{i.counted ? '' : ' (no count)'}</option>)}
           </select>
         </div>
@@ -112,7 +113,7 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
             </table>
           </div>
         ) : (
-          <NetworkMap network={network} height={620} focus={at && matches[at.id]!.node} label={`Volumes, ${picked}`}>
+          <NetworkMap network={network} height={620} margin={34 * shown.length + 50} focus={focus} label={`Volumes, ${picked}`}>
             {(map) => <MapVolumes {...{ map, area, listOf, shown, movement }} scenarios={here} node={at?.id ?? ''}
               pick={(n, m) => { setNode(n); setMovement(m); }} />}
           </NetworkMap>
@@ -226,7 +227,7 @@ function MapVolumes({ map, area, scenarios, listOf, shown, node, movement, pick 
       return rows.map((m, i) => {
         // Seen by the driver, the left turn is closest to the middle of the road.
         const off = 22 + step * i;
-        const [x, y] = { W: [p.x - gap, p.y + off], E: [p.x + gap, p.y - off], S: [p.x + off, p.y + gap], N: [p.x - off, p.y - gap] }[side] as [number, number];
+        const [x, y] = { W: [p.x - gap, p.y + off], E: [p.x + gap, p.y - off], S: [p.x + off + 10, p.y + gap], N: [p.x - off, p.y - gap] }[side] as [number, number];
         const text = shown.map((q) => marked(q.id, scenarios.find((s) => s.period.id === q.id)?.volumes[id]?.[m.id] ?? '–')).join(' ');
         const turned = { W: '', E: '', S: 'rotate(90)', N: 'rotate(-90)' }[side];
         const toLeft = side === 'W';
@@ -276,7 +277,7 @@ function MapVolumes({ map, area, scenarios, listOf, shown, node, movement, pick 
           </g>
         );
       })}
-      {visible.filter((i) => i.id === node || map.room(Number(i.id)) > 2 * width + 60).map((i) => <g key={i.id}>{labels(i.id)}</g>)}
+      {visible.filter((i) => i.id === node || map.room(Number(i.id)) > width + 60).map((i) => <g key={i.id}>{labels(i.id)}</g>)}
     </>
   );
 }

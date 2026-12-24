@@ -97,10 +97,12 @@ nav button:disabled { background: none; }
 nav button[aria-current] { background: #fff; color: var(--deep); border-bottom-color: var(--blue); }
 nav .count { padding: 1px 7px; border-radius: 10px; background: var(--yellow); color: #5c3800; font-size: 12px; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 14px; }
 .card h3 { margin-bottom: 8px; }
 .screen table.trips { min-width: 0; } .trips td input { width: 84px; text-align: right; } .trips td, .trips th { border: 0; }
 td input.short { width: 84px; min-height: 36px; text-align: right; }
+.lines input[type='checkbox'] { width: 20px; }
+.scroll.tall { max-height: 470px; overflow-y: auto; border-bottom: 1px solid var(--light); } .scroll.tall thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
 td.wrap { white-space: normal; min-width: 260px; }
 .stack.tight { gap: 8px; }
 .map .canvas { background: #f3f4f6; overflow: hidden; cursor: grab; touch-action: none; user-select: none; } .map .canvas:active { cursor: grabbing; }

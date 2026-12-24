@@ -40,9 +40,11 @@ export function roadsOf(network: Network): Road[] {
 }
 
 /** The Synchro network, drawn from its node positions. Drag to move, and use the mouse wheel to zoom. */
-export function NetworkMap({ network, height = 520, focus, label, children }: {
+export function NetworkMap({ network, height = 520, margin = 60, focus, label, children }: {
   network: Network;
   height?: number;
+  /** Room for labels around the network. */
+  margin?: number;
   /** Moves here when it changes. */
   focus?: number | undefined;
   label: string;
@@ -51,11 +53,12 @@ export function NetworkMap({ network, height = 520, focus, label, children }: {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [camera, setCamera] = useState<Camera | null>(null);
+  const shown = useRef(focus);
   const drag = useRef<{ from: Point; camera: Camera; moved: boolean } | null>(null);
   const nodes = placed(network);
   const [xs, ys] = [nodes.map((n) => n.x), nodes.map((n) => n.y)];
   const [left, right, bottom, top] = nodes.length > 0 ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 1, 0, 1];
-  const fit = Math.min((width - 160) / Math.max(right - left, 1), (height - 100) / Math.max(top - bottom, 1));
+  const fit = Math.min((width - 2 * Math.min(margin + 20, width / 3)) / Math.max(right - left, 1), (height - 2 * Math.min(margin, height / 3)) / Math.max(top - bottom, 1));
   const all: Camera = { zoom: fit, x: width / 2 - (fit * (left + right)) / 2, y: height / 2 + (fit * (top + bottom)) / 2 };
   const now = camera ?? all;
   const latest = useRef(now);
@@ -63,7 +66,7 @@ export function NetworkMap({ network, height = 520, focus, label, children }: {
 
   const zoomBy = (factor: number, on: Point = { x: width / 2, y: height / 2 }) => {
     const { zoom, x, y } = latest.current;
-    const next = Math.min(Math.max(zoom * factor, fit * 0.5), Math.max(4, fit * 4));
+    const next = Math.min(Math.max(zoom * factor, fit * 0.5), Math.max(4, fit * 8));
     setCamera({ zoom: next, x: on.x - ((on.x - x) * next) / zoom, y: on.y - ((on.y - y) * next) / zoom });
   };
   const wheel = useRef(zoomBy);
@@ -85,8 +88,11 @@ export function NetworkMap({ network, height = 520, focus, label, children }: {
   useEffect(() => setCamera(null), [network]);
   useEffect(() => {
     const node = nodes.find((n) => n.id === focus);
-    if (node && camera) setCamera({ ...camera, x: width / 2 - camera.zoom * node.x, y: height / 2 + camera.zoom * node.y });
-    // Only a new focus moves the map.
+    if (!node || shown.current === focus) { shown.current = focus; return; }
+    shown.current = focus;
+    const closest = Math.min(...nodes.filter((n) => n !== node).map((n) => Math.hypot(n.x - node.x, n.y - node.y)));
+    const zoom = Math.max(now.zoom, Math.min(100 / Math.max(closest, 1), fit * 8));
+    setCamera({ zoom, x: width / 2 - zoom * node.x, y: height / 2 + zoom * node.y });
   }, [focus]);
 
   const down = (e: PointerEvent) => { drag.current = { from: { x: e.clientX, y: e.clientY }, camera: now, moved: false }; };

@@ -24,12 +24,18 @@ const DIRECTIONS: Record<string, string> = {
   NB: 'Northbound', SB: 'Southbound', EB: 'Eastbound', WB: 'Westbound', NE: 'Northeastbound', NW: 'Northwestbound', SE: 'Southeastbound', SW: 'Southwestbound',
 };
 
-/** The turns of a path in order, such as "EBT at 1, EBR at 3". */
-const turnsOf = (network: Network, nodes: number[]): string =>
-  nodes.slice(1, -1).flatMap((node, i) => {
-    const name = movementName(network, node, nodes[i]!, nodes[i + 2]!);
-    return network.movements.some((m) => m.node === node) ? [`${name ?? '?'} at ${node}`] : [];
-  }).join(', ');
+/** The turns of a path in order, such as "NBL at 1; EBR at 3; through 2". */
+function turnsOf(network: Network, nodes: number[]): string {
+  const passed = nodes.slice(1, -1).flatMap((node, i) =>
+    (network.movements.some((m) => m.node === node) ? [{ node, name: movementName(network, node, nodes[i]!, nodes[i + 2]!) ?? '?' }] : []));
+  return describe(passed);
+}
+
+function describe(passed: { node: number; name: string }[]): string {
+  const turns = passed.filter((p) => p.name[2] !== 'T').map((p) => `${p.name} at ${p.node}`);
+  const through = passed.filter((p) => p.name[2] === 'T').map((p) => p.node);
+  return [...turns, ...(through.length > 0 ? [`through ${through.join(', ')}`] : [])].join('; ');
+}
 
 export function Distribution({ study, results, plan, edit, picked, setPicked }: Props) {
   const [kind, setKind] = useState<'in' | 'out'>('in');
@@ -159,6 +165,7 @@ function Percents({ study, development, ends, change }: { study: Study; developm
   const paste = ({ row, column }: CellAt, block: string[][]) => set(block.flatMap((line, i) => line.map((value, j) => ({ row: row + i, column: column + j, value }))));
   const copyDown = ({ row, column }: CellAt) => { const above = ends[row - 1]; if (above) set([{ row, column, value: development[columns[column]!][above.node] ?? '' }]); };
   const trips = sum(development.gateways) + (number(development.outside) ?? 0);
+  const atSite = sum(development.driveways);
   return (
     <>
       <div className="row between">
@@ -169,9 +176,9 @@ function Percents({ study, development, ends, change }: { study: Study; developm
           </select>
         )}
       </div>
-      <div className="scroll">
+      <div className="scroll tall">
         <table onKeyDown={(e) => gridKeys(e, copyDown)} onPaste={(e) => gridPaste(e, paste)}>
-          <thead><tr><th>Road end or driveway</th><th className="num">Intersection</th><th className="num">Trips by road, %</th><th className="num">Site driveway, %</th></tr></thead>
+          <thead><tr><th>Road end or driveway</th><th className="num">Intersection</th><th className="num">Trips by road <Chip good={Math.abs(trips - 100) < 1e-6}>{show(trips)}</Chip></th><th className="num">Site driveway <Chip good={Math.abs(atSite - 100) < 1e-6}>{show(atSite)}</Chip></th></tr></thead>
           <tbody>
             {ends.map((end, i) => (
               <tr key={end.node}>
@@ -188,11 +195,6 @@ function Percents({ study, development, ends, change }: { study: Study; developm
             <tr>
               <th scope="row">Outside the network</th><td />
               <td className="num"><input type="text" inputMode="decimal" className="short" aria-label="Trips outside the network, %" value={development.outside} onChange={(e) => change({ outside: e.target.value }, 'outside')} /></td><td />
-            </tr>
-            <tr>
-              <th scope="row">Total</th><td />
-              <td className="num"><Chip good={Math.abs(trips - 100) < 1e-6}>{show(trips)}</Chip></td>
-              <td className="num"><Chip good={Math.abs(sum(development.driveways) - 100) < 1e-6}>{show(sum(development.driveways))}</Chip></td>
             </tr>
           </tbody>
         </table>
@@ -267,7 +269,7 @@ function RouteMap({ network, routes, kind, name, add }: {
                     ? <rect x="-7" y="-7" width="14" height="14" rx="2" fill={on ? '#c2410c' : percent ? '#1d5fbf' : '#fff'} stroke="#1d5fbf" strokeWidth="2" />
                     : <circle r={small ? 7 : 13} fill={on ? '#c2410c' : '#fff'} stroke="#1f2937" strokeWidth="1.5" />}
                   {!isEnd && !small && <text textAnchor="middle" y="4.5" fontSize="12" fontWeight="600" fill={on ? '#fff' : 'currentColor'}>{id}</text>}
-                  {text && <text x="12" y="4.5" fontSize="13" className="halo">{text}</text>}
+                  {text && <text x={/west$/.test(name(id)) ? -12 : 12} textAnchor={/west$/.test(name(id)) ? 'end' : 'start'} y="4.5" fontSize="13" className="halo">{text}</text>}
                 </g>
               );
             })}
@@ -295,7 +297,11 @@ function Restrictions({ study, plan, edit, network }: { study: Study; plan: Plan
               .map((m) => ({ id: m.id, name: movementName(network, Number(r.node), at[m.from]!, at[m.to]!) ?? m.id })).sort((a, b) => byMovement(a.name, b.name)) : [];
             const path = plan.restrictions.find((x) => x.entry.id === r.id)?.path;
             const text = Array.isArray(path)
-              ? path.map(({ intersection, movement }) => { const [a, b] = movement.split('>'); const l = legs(intersection)!; return `${movementName(network, Number(intersection), l[a!]!, l[b!]!) ?? movement} at ${intersection}`; }).join(', ')
+              ? describe(path.map(({ intersection, movement }) => {
+                const [a, b] = movement.split('>') as [string, string];
+                const l = legs(intersection)!;
+                return { node: Number(intersection), name: movementName(network, Number(intersection), l[a]!, l[b]!) ?? movement };
+              }).filter((x) => x.name[2] !== 'T'))
               : path;
             return (
               <div key={r.id} className="card pad stack tight">
