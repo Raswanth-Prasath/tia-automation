@@ -227,6 +227,21 @@ describe('automatic shares', () => {
     expect(() => volumes(site([phase(2028, [noSize])]), 2028, { ...automatic, trips })).toThrow('code and a size');
   });
 
+  it('works for any period name, and asks for shares when no table period matches', () => {
+    const { timePeriod: _, ...unmatched } = automatic;
+    const school = (trips: LandUseTrips) =>
+      developmentVolumes(
+        [site([phase(2028, [{ ...shop(trips), trips: { 'School PM': trips } }])])],
+        [homes, hotel],
+        'School PM',
+        { studyYear: 2028, countYear: 2026 },
+        unmatched,
+      );
+    expect(school(typed(100, 0)).D!.SBL).toBe(90);
+    expect(() => school(typed(9, 9, { passBy: 'automatic' }))).toThrow('Type a pass-by %');
+    expect(() => school(typed(9, 9, { internal: 'automatic' }))).toThrow('no rates for this period. Type an internal');
+  });
+
   it('stops and says what to type when the tables cannot give a share', () => {
     const noCode = { ...shop(typed(9, 9, both)), code: 902 };
     expect(() => volumes(site([phase(2028, [noCode])]), 2028)).toThrow('no pass-by rate for land use 902. Type');
