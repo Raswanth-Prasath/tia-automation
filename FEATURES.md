@@ -18,6 +18,7 @@ The only list of features for this software.
 - Map view: one volume label for each movement, such as `AM (Mid-Day) [PM] {Saturday}`, with each peak period switched on or off. Sunday and school peak marks to confirm.
 - Lanes view, read only: one intersection drawn from the loaded Synchro file, with lanes, storage, taper, speed and signal or stop control. Missing values are flagged.
 - Diverted trips: cars already on nearby roads that change route to visit the site, handled apart from pass-by.
+- To-do list: every open problem in one place, fixed there where possible, with the number of files each one blocks. It replaces the list of errors on Export.
 
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
