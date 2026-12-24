@@ -16,6 +16,9 @@
 *.[tT][xX][tT]
 *.[pP][dD][fF]
 
+# Studies saved by this tool, which hold counts and networks
+*.[tT][iI][aA]
+
 # Synchro and SimTraffic files
 *.[sS][yY][nN]
 *.[sS][yY][0-9]

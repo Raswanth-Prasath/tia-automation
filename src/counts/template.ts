@@ -10,7 +10,7 @@ const MOVEMENT_HEADERS = [
 ];
 
 /** The leg traffic arrives from, by its direction of travel. */
-const LEG_NAMES: Record<Direction, string> = {
+export const LEG_NAMES: Record<Direction, string> = {
   NB: 'South leg',
   SB: 'North leg',
   EB: 'West leg',
