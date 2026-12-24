@@ -34,6 +34,8 @@ export interface MergeInput {
   matches: Record<string, NodeMatch>;
   /** This scenario's volumes in this period. */
   volumes: Volumes;
+  /** The part of `volumes` that comes from counts, after growth and the same rounding. Rerouted and development trips are not in it. */
+  countedVolumes: Volumes;
   /** PHF, truck % and pedestrians by intersection id. An intersection without a count has none. */
   factors: Record<string, MovementFactors[]>;
   records: readonly MergeRecord[];
@@ -50,6 +52,16 @@ export interface MergeValue {
   from: string[];
 }
 
+export interface MovedUturn {
+  intersection: string;
+  node: number;
+  /** The U-turn in the study. */
+  uturn: string;
+  volume: number;
+  /** Synchro's name of the through movement that it was added to. */
+  to: string;
+}
+
 export interface MergeFile {
   fileName: string;
   /** Null when there are problems. A file is never written in part. */
@@ -58,6 +70,8 @@ export interface MergeFile {
   values: MergeValue[];
   /** Movements with no PHF, truck % or pedestrians. They keep the value in the network file. */
   kept: { node: number; record: MergeRecord; movements: string[] }[];
+  /** Counted U-turns that were added to the through movement, because the approach has no left turn lane. */
+  movedUturns: MovedUturn[];
   /** Intersections in the network that the study has no volumes for. Synchro keeps what it has there. */
   nodesLeftOut: number[];
 }
@@ -83,6 +97,7 @@ export function writeMergeFile(input: MergeInput): MergeFile {
 
   const values: MergeValue[] = [];
   const kept: MergeFile["kept"] = [];
+  const movedUturns: MovedUturn[] = [];
   const written = new Map<number, string>();
   for (const id of Object.keys(input.volumes)) {
     if (!input.intersections.some((i) => i.id === id)) problems.push(`${id} has volumes but is not in the study`);
@@ -104,7 +119,9 @@ export function writeMergeFile(input: MergeInput): MergeFile {
     written.set(match.node, id);
     if (intersection.count === "not checked") problems.push(`The ${input.period} count at ${id} is not checked`);
 
-    const columns = matchMovements(network, intersection, match, volumes, problems);
+    const counted = input.countedVolumes[id] ?? {};
+    const { columns, moved } = matchMovements(network, intersection, match, volumes, counted, problems);
+    movedUturns.push(...moved);
     values.push(...volumeValues(network, intersection, match, volumes, columns, problems));
     const factors = factorValues(intersection, match, input.factors[id] ?? [], columns, input.records, problems);
     values.push(...factors);
@@ -126,21 +143,25 @@ export function writeMergeFile(input: MergeInput): MergeFile {
     problems,
     values: chosen,
     kept,
+    movedUturns,
     nodesLeftOut: [...new Set(network.movements.map((m) => m.node))].filter((node) => !written.has(node)),
   };
 }
 
 /**
- * Synchro's name for each study movement. A U-turn gets the name of the left turn from the same leg,
- * and can only have traffic if that left turn has a lane of its own.
+ * Synchro's name for each study movement. A U-turn gets the name of the left turn from the same leg
+ * if that left turn has a lane of its own. Without one, counted U-turns go to the through movement.
+ * Any other U-turn, such as a rerouted trip, needs the lane.
  */
 function matchMovements(
   network: Network,
   { id, movements }: MergeIntersection,
   { node, legs }: NodeMatch,
   volumes: Record<string, number>,
+  counted: Record<string, number>,
   problems: string[],
-): Map<string, string> {
+): { columns: Map<string, string>; moved: MovedUturn[] } {
+  const moved: MovedUturn[] = [];
   const neighbors = Object.values(legs);
   if (new Set(neighbors).size < neighbors.length) problems.push(`Two legs of ${id} are matched to the same node`);
 
@@ -161,15 +182,25 @@ function matchMovements(
       const lefts = studyLefts.some((m) => m) ? studyLefts.filter((m) => m) : synchroLefts;
       const withLane = lefts.filter((m) => m?.turn === "left" && m.lanes);
       const volume = volumes[movement.id] ?? 0;
-      if (volume > 0 && withLane.length !== 1) {
-        problems.push(
-          withLane.length === 0
-            ? `${movement.id} at ${id} has U-turns (${volume}), but node ${node} has no left turn lane there in Synchro`
-            : `${movement.id} at ${id} is a U-turn that could join more than one left turn lane`,
-        );
+      if (volume > 0 && withLane.length > 1) {
+        problems.push(`${movement.id} at ${id} is a U-turn that could join more than one left turn lane`);
         continue;
       }
       found = withLane[0] ?? lefts[0];
+      if (volume > 0 && withLane.length === 0) {
+        const notCounted = volume - (counted[movement.id] ?? 0);
+        const throughs = movements.filter((m) => m.from === movement.from && m.turn === "through").map(find);
+        const through = throughs.length === 1 ? throughs[0] : undefined;
+        if (notCounted > 0 || !through) {
+          const reason = notCounted > 0
+            ? `${notCounted} of them were not counted, so they can't move to the through movement`
+            : "there is no single through movement to add them to";
+          problems.push(`${movement.id} at ${id} has U-turns (${volume}), but node ${node} has no left turn lane there in Synchro, and ${reason}`);
+          continue;
+        }
+        found = through;
+        moved.push({ intersection: id, node, uturn: movement.id, volume, to: through.name });
+      }
     } else {
       found = find(movement);
       const turns = [movement.turn, found?.turn];
@@ -179,7 +210,7 @@ function matchMovements(
     }
     if (found) columns.set(movement.id, found.name);
   }
-  return columns;
+  return { columns, moved };
 }
 
 function volumeValues(

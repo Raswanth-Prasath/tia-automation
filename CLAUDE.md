@@ -18,7 +18,7 @@ Prepares traffic impact study volumes for every scenario and peak hour, sends th
 
 ## Synchro behavior
 - File > Open on a combined CSV creates a network. Merge only updates nodes that already exist, and it goes into whichever scenario is active.
-- Add U-turns to the left turn in the volumes sent to Synchro.
+- Add U-turns to the left turn in the volumes sent to Synchro. If the approach has no left turn lane, add counted U-turns to the through movement and list them. Any other U-turn there stops the file.
 - Signals need two reports. HCM 7th gives delay and LOS but only a 50% queue. The 95% queue comes from Lanes, Volumes, Timings.
 - Two-way stop reports give the 95% queue in vehicles. Multiply by 25 ft.
 - HCM 7th gives no result for some signals, such as non-NEMA phasing or approach speeds outside 25 to 55 mph. Use Synchro's own delay and LOS for that intersection in every scenario, so No Build and Build never mix methods.
