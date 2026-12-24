@@ -31,6 +31,37 @@ export const COUNT_TEMPLATE: readonly Sheet[] = [
   { name: 'Pedestrians', rows: [[...KEYS, 'North leg', 'South leg', 'East leg', 'West leg']] },
 ];
 
+export interface TemplateRows {
+  /** Such as 2030-01-15. */
+  dates: readonly string[];
+  /** In minutes after midnight. A full day is 0 to 1440. */
+  periods: readonly { start: number; end: number }[];
+  /** Synchro node numbers. Without any, INTID stays blank for the engineer to fill in. */
+  nodes: readonly number[];
+}
+
+/** The template with DATE, TIME and INTID filled in, one intersection after another. Counts stay blank, never 0. */
+export function fillCountTemplate({ dates, periods, nodes }: TemplateRows): Sheet[] {
+  const starts = new Set<number>();
+  for (const { start, end } of periods) {
+    if (start % 15 !== 0 || end % 15 !== 0 || start < 0 || end > 1440 || start >= end) {
+      throw new Error(`A count can't run from ${clock(start)} to ${clock(end)}`);
+    }
+    for (let time = start; time < end; time += 15) starts.add(time);
+  }
+  const days = [...new Set(dates)].sort().map((date) => {
+    const day = (Date.parse(`${date}T00:00:00Z`) - FIRST_DATE) / 86_400_000;
+    // Date.parse turns some dates that don't exist, such as February 30, into another day.
+    if (readDate(day) !== date) throw new Error(`"${date}" is not a date`);
+    return day;
+  });
+  const times = [...starts].sort((a, b) => a - b).map((time) => time / 1440);
+  const rows = (nodes.length === 0 ? [null] : [...new Set(nodes)]).flatMap((node) =>
+    days.flatMap((day) => times.map((time) => [day, time, node])),
+  );
+  return COUNT_TEMPLATE.map(({ name, rows: [headers] }) => ({ name, rows: [headers!, ...rows] }));
+}
+
 /** Something the engineer has to fix or check. Nothing is corrected or filled in. */
 export interface TemplateProblem {
   sheet: SheetName;
@@ -50,10 +81,13 @@ export interface TemplateRow {
   values: Record<string, Counted>;
 }
 
+/** Rows with nothing typed under the counts are left out of the three lists. */
 export interface CountTemplate {
   vehicles: TemplateRow[];
   trucks: TemplateRow[];
   pedestrians: TemplateRow[];
+  /** The rows of Vehicles that were left out, such as hours filled in ahead that were not counted. */
+  unused: TemplateRow[];
   problems: TemplateProblem[];
 }
 
@@ -92,6 +126,7 @@ function readStart(value: unknown): number | null {
  */
 export function readCountTemplate(sheets: readonly Sheet[]): CountTemplate {
   const problems: TemplateProblem[] = [];
+  const unused: TemplateRow[] = [];
   const read = (name: SheetName): TemplateRow[] => {
     const add = (row: number | null, message: string) => problems.push({ sheet: name, row, message });
     const sheet = sheets.find((s) => s.name.trim().toLowerCase() === name.toLowerCase());
@@ -122,6 +157,7 @@ export function readCountTemplate(sheets: readonly Sheet[]): CountTemplate {
     }
 
     const rows: TemplateRow[] = [];
+    const seen = new Set<string>();
     body.forEach((cells, i) => {
       if (cells.every(isBlank)) return;
       const row = i + 2;
@@ -130,6 +166,9 @@ export function readCountTemplate(sheets: readonly Sheet[]): CountTemplate {
       const date = readDate(cell('DATE'));
       const start = readStart(cell('TIME'));
       const node = cell('INTID');
+      const typed = cells.some((value, c) => !isBlank(value) && !KEYS.some((key) => columns.get(key) === c));
+      // A row filled in ahead without a network, and never used.
+      if (!typed && isBlank(node)) return;
       if (date === null) add(row, 'DATE is missing or not a date');
       if (start === null) add(row, 'TIME is missing or not a quarter hour, such as 7:15');
       const isNode = typeof node === 'number' && Number.isInteger(node) && node > 0;
@@ -144,15 +183,16 @@ export function readCountTemplate(sheets: readonly Sheet[]): CountTemplate {
         if (!valid && !isBlank(value)) add(row, `${header} is "${value}", which is not a whole number, 0 or more`);
         values[header] = valid ? value : null;
       }
-      if (rows.some((r) => r.date === date && r.start === start && r.node === node)) {
-        add(row, `Intersection ${node} has ${date} ${clock(start)} twice`);
-      }
-      rows.push({ row, date, start, node, values });
+      const key = rowKey({ date, start, node });
+      if (seen.has(key)) add(row, `Intersection ${node} has ${date} ${clock(start)} twice`);
+      seen.add(key);
+      if (typed) rows.push({ row, date, start, node, values });
+      else if (name === 'Vehicles') unused.push({ row, date, start, node, values });
     });
     return rows;
   };
   const [vehicles, trucks, pedestrians] = [read('Vehicles'), read('Trucks'), read('Pedestrians')];
-  return { vehicles, trucks, pedestrians, problems };
+  return { vehicles, trucks, pedestrians, unused, problems };
 }
 
 /** The header as the tool writes it, or null when the sheet can't have such a column. */
@@ -163,6 +203,8 @@ function headerName(sheet: SheetName, text: string): string | null {
   if (sheet === 'Pedestrians') return Object.values(LEG_NAMES).find(same) ?? null;
   return /^(NB|SB|EB|WB|NE|NW|SE|SW)[LTRU]2?$/i.test(text) ? text.toUpperCase() : null;
 }
+
+const rowKey = ({ date, start, node }: Pick<TemplateRow, 'date' | 'start' | 'node'>): string => `${node} ${date} ${start}`;
 
 /** Whether to ask the engineer if the vehicle counts already include the trucks. */
 export const hasTrucks = (template: CountTemplate): boolean => template.trucks.some(hasValue);
@@ -184,11 +226,13 @@ export function matchTemplate(
   const find = (rows: TemplateRow[], { date, start }: TemplateRow) =>
     rows.filter((r) => r.date === date && r.start === start);
 
-  const nodes = [...new Set(template.vehicles.map((r) => r.node))];
+  const countedRows = new Set(template.vehicles.map(rowKey));
+  const nodes = [...new Set([...template.vehicles, ...template.unused].map((r) => r.node))];
   for (const name of ['Trucks', 'Pedestrians'] as const) {
     for (const row of template[name === 'Trucks' ? 'trucks' : 'pedestrians']) {
-      const match = template.vehicles.some((r) => r.node === row.node && r.date === row.date && r.start === row.start);
-      if (hasValue(row) && !match) add(name, row.row, 'Vehicles has no row with this date, time and INTID');
+      if (hasValue(row) && !countedRows.has(rowKey(row))) {
+        add(name, row.row, 'Vehicles has no counts for this date, time and INTID');
+      }
     }
   }
 
@@ -202,6 +246,12 @@ export function matchTemplate(
       add('Vehicles', null, `INTID ${node} is not an intersection in the Synchro network`);
       continue;
     }
+
+    if (vehicleRows.length === 0) {
+      notes.push(`Intersection ${node} has no counts`);
+      continue;
+    }
+    notes.push(...notCounted(node, vehicleRows, here(template.unused)));
 
     const legs = network.legs.filter((l) => l.node === node);
     const counted = (rows: TemplateRow[], header: string) => rows.some((r) => (r.values[header] ?? null) !== null);
@@ -261,7 +311,7 @@ export function matchTemplate(
     const values = (sheet: SheetName, rows: TemplateRow[], at: TemplateRow, headers: string[]): Record<string, Counted> => {
       const found = find(rows, at);
       if (found.length === 0) {
-        add(sheet, null, `Intersection ${node} has no row for ${at.date} ${clock(at.start)}`);
+        add(sheet, null, `Intersection ${node} has no counts for ${at.date} ${clock(at.start)}`);
         return {};
       }
       // Two rows for the same 15 minutes are already listed, and neither can be trusted.
@@ -316,4 +366,23 @@ export function matchTemplate(
     }
   }
   return { counts, problems, notes };
+}
+
+/** The times whose rows are blank. A break under an hour is a missing count, which is listed as a problem instead. */
+function notCounted(node: number, vehicles: TemplateRow[], unused: TemplateRow[]): string[] {
+  return [...new Set(unused.map((r) => r.date))].sort().flatMap((date) => {
+    const startsOf = (rows: TemplateRow[]) => new Set(rows.filter((r) => r.date === date).map((r) => r.start));
+    const counted = startsOf(vehicles);
+    const blank = [...startsOf(unused)].filter((start) => !counted.has(start)).sort((a, b) => a - b);
+    const breaks: { start: number; end: number }[] = [];
+    for (const start of blank) {
+      const last = breaks.at(-1);
+      if (last?.end === start) last.end += 15;
+      else breaks.push({ start, end: start + 15 });
+    }
+    const listed = breaks.filter((b) => b.end - b.start >= 60 || !counted.has(b.start - 15) || !counted.has(b.end));
+    if (listed.length === 0) return [];
+    const times = listed.map((b) => `${clock(b.start)} to ${clock(b.end)}`).join(', ');
+    return [`Blank rows at intersection ${node} on ${date} are taken as not counted: ${times}`];
+  });
 }
