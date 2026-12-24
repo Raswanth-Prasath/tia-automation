@@ -200,7 +200,7 @@ describe('approaches with another name in Synchro', () => {
       [1, 'NE', null, ['NB', 'SB']],
       [1, 'SW', null, ['NB', 'SB']],
     ]);
-    expect(files[0]!.problems.map((p) => p.message)).toContain('NE, SW at intersection 1 have no Synchro name yet. Match under Count locations');
+    expect(files[0]!.problems.map((p) => p.message)).toEqual(['NE, SW at intersection 1 have no Synchro name yet. Match under Count locations']);
     expect(slots.get('1|am')!.volumes).toBeNull();
   });
 

@@ -227,7 +227,11 @@ function readFile(file: CountFile, study: Study, network: Network | null): FileR
   // Until the names are set, every turn there would be listed as missing or not in Synchro.
   const waiting = new Set(names.filter((n) => n.value === null && n.required).map((n) => file.nodes[n.intid] ?? n.intid));
   const about = (message: string) => Number(/ at intersection (\d+)/.exec(message)?.[1] ?? NaN);
-  const problems = matched.problems.filter((p) => p.row !== null || !waiting.has(about(p.message)));
+  const own = new Set(template.problems);
+  const nodeOf = new Map(SHEETS.flatMap((sheet, i) =>
+    [template.vehicles, template.trucks, template.pedestrians][i]!.map((r) => [`${sheet} ${r.row}`, r.node] as const)));
+  const problems = matched.problems.filter((p) =>
+    own.has(p) || !waiting.has(p.row === null ? about(p.message) : nodeOf.get(`${p.sheet} ${p.row}`) ?? NaN));
   for (const node of waiting) {
     const open = names.filter((n) => n.value === null && n.required && (file.nodes[n.intid] ?? n.intid) === node).map((n) => n.column);
     problems.push({ sheet: 'Vehicles', row: null, message: `${open.join(', ')} at intersection ${node} ${open.length === 1 ? 'has' : 'have'} no Synchro name yet. Match under Count locations` });
