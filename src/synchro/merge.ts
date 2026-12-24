@@ -130,7 +130,10 @@ export function writeMergeFile(input: MergeInput): MergeFile {
   };
 }
 
-/** Synchro's name for each study movement. A U-turn gets the name of the left turn from the same leg. */
+/**
+ * Synchro's name for each study movement. A U-turn gets the name of the left turn from the same leg,
+ * and can only have traffic if that left turn has a lane of its own.
+ */
 function matchMovements(
   network: Network,
   { id, movements }: MergeIntersection,
@@ -156,11 +159,17 @@ function matchMovements(
         (m) => m.node === node && m.from === legs[movement.from] && m.turn === "left",
       );
       const lefts = studyLefts.some((m) => m) ? studyLefts.filter((m) => m) : synchroLefts;
-      if (lefts.length > 1 && volumes[movement.id] !== 0) {
-        problems.push(`${movement.id} at ${id} is a U-turn that could join more than one left turn`);
+      const withLane = lefts.filter((m) => m?.turn === "left" && m.lanes);
+      const volume = volumes[movement.id] ?? 0;
+      if (volume > 0 && withLane.length !== 1) {
+        problems.push(
+          withLane.length === 0
+            ? `${movement.id} at ${id} has U-turns (${volume}), but node ${node} has no left turn lane there in Synchro`
+            : `${movement.id} at ${id} is a U-turn that could join more than one left turn lane`,
+        );
         continue;
       }
-      found = lefts[0];
+      found = withLane[0] ?? lefts[0];
     } else {
       found = find(movement);
       const turns = [movement.turn, found?.turn];
@@ -193,7 +202,9 @@ function volumeValues(
     }
     const column = columns.get(movement);
     if (column === undefined) {
-      if (volume > 0) problems.push(`${movement} at ${id} has ${volume} vehicles, but node ${node} has no such movement in Synchro`);
+      // matchMovements already reports a U-turn that has nowhere to go.
+      const isUturn = movements.some((m) => m.id === movement && m.turn === "uturn");
+      if (volume > 0 && !isUturn) problems.push(`${movement} at ${id} has ${volume} vehicles, but node ${node} has no such movement in Synchro`);
       continue;
     }
     const sum = sums.get(column) ?? { value: 0, from: [] };

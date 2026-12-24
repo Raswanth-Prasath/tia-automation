@@ -119,10 +119,38 @@ describe("writing a merge file", () => {
     expect(file.problems).toEqual([]);
     // WBL is C>A (5) plus the U-turn (14).
     expect(decode(file.bytes)).toContain("\nVolume,10,,,,1,2,3,4,,,,,19,6,7,8,9,10,,,,,,,11,12,13,,");
-    // The study has two left turns from D, so its U-turn has no single place to go.
+    // Both left turns from D share the through lane.
     expect(writeMergeFile(input([go("D", "D", "uturn")])).problems).toContain(
-      "D>D at First is a U-turn that could join more than one left turn",
+      "D>D at First has U-turns (15), but node 10 has no left turn lane there in Synchro",
     );
+  });
+});
+
+describe("U-turns", () => {
+  const noLeftLane = network(text("grid.csv").replace("Lanes,1,1,1,0,", "Lanes,1,0,1,0,"));
+  const withoutUturns = { First: { ...grid().volumes.First!, "S>S": 0 } };
+
+  it("stops when the left turn has no lane of its own", () => {
+    const file = writeMergeFile(grid({ network: noLeftLane }));
+    expect(file.problems).toEqual(["S>S at First has U-turns (12), but node 1 has no left turn lane there in Synchro"]);
+    expect(file.bytes).toBeNull();
+  });
+
+  it("stops when two left turns have a lane, because either could take it", () => {
+    const uturn = { id: "S>S", from: "S", to: "S", turn: "uturn" as const };
+    const movements = [...TURNS.map((m) => (m.id === "S>N" ? { ...m, turn: "left" as const } : m)), uturn];
+    const twoLefts = text("grid.csv").replace("INTID,NBL,NBT,NBR,", "INTID,NBL2,NBL,NBR,");
+    const file = writeMergeFile(grid({
+      network: network(twoLefts),
+      intersections: [{ id: "First", movements, count: "checked" }],
+    }));
+    expect(file.problems).toContain("S>S at First is a U-turn that could join more than one left turn lane");
+  });
+
+  it("does not need a lane when there are no U-turns", () => {
+    const file = writeMergeFile(grid({ network: noLeftLane, volumes: withoutUturns }));
+    expect(file.problems).toEqual([]);
+    expect(decode(file.bytes)).toContain("Volume,1,64,11,12,");
   });
 });
 
