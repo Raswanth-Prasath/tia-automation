@@ -74,9 +74,13 @@ export interface PhaseChoice {
   leaveOut?: string[];
 }
 
-/** The tables behind automatic shares, and which of their periods this one is. */
+/** The tables behind automatic shares and generated trips. */
 export interface AutomaticShares {
-  timePeriod: TimePeriod;
+  /**
+   * The table period that this study period matches. Leave out when none does, such as a Sunday
+   * or school peak. Automatic shares then stop and ask, and generated trips still work.
+   */
+  timePeriod?: TimePeriod;
   trips?: TripTable;
   passBy?: PassByTable;
   capture?: CaptureTables;
@@ -127,6 +131,7 @@ export function passByShare(use: LandUse, trips: LandUseTrips, automatic?: Autom
   if (trips.alreadyRemoved.passBy) throw new Error('The source already removed pass-by, so type the % that it used');
   if (use.code === undefined) throw new Error('Automatic pass-by needs a land use code');
   if (!automatic?.passBy) throw new Error('Automatic pass-by needs the pass-by table');
+  if (!automatic.timePeriod) throw new Error('The pass-by table has no matching period. Type a pass-by %');
   const size = use.size && { ...use.size, unit: PASS_BY_UNITS[use.size.unit] ?? use.size.unit };
   const result = findPassBy(automatic.passBy, use.code, automatic.timePeriod, size);
   if (!result.found) throw new Error(`${result.reason}. Type a pass-by %`);
@@ -146,7 +151,7 @@ export function siteCapture(
   if (!automatic?.capture) throw new Error('Automatic internal capture needs the NCHRP 684 tables');
   const { timePeriod } = automatic;
   if (timePeriod !== 'Weekday AM Peak Period' && timePeriod !== 'Weekday PM Peak Period') {
-    throw new Error(`The NCHRP 684 tables have no rates for ${timePeriod}. Type an internal capture %`);
+    throw new Error(`The NCHRP 684 tables have no rates for ${timePeriod ?? 'this period'}. Type an internal capture %`);
   }
   const trips: Partial<Record<CaptureUse, InOut>> = {};
   for (const phase of development.phases.filter((p) => isOpen(p, choice))) {
