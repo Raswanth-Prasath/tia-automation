@@ -1,5 +1,6 @@
 import {
   findPeakHour,
+  hourIntervals,
   hourVolumes,
   type IntersectionCount,
   type PeakHour,
@@ -13,9 +14,10 @@ import {
   type TemplateCount,
   type TemplateProblem,
   type TemplateRow,
+  LEG_NAMES,
 } from '../counts/template.ts';
 import { encodeText } from '../synchro/encoding.ts';
-import { type Network, readNetwork } from '../synchro/network.ts';
+import { type Direction, type Network, readNetwork } from '../synchro/network.ts';
 import { readUtdf } from '../synchro/utdf.ts';
 import type { Sheet } from '../volumes/passByTable.ts';
 import {
@@ -43,6 +45,18 @@ export interface FileResult {
   hasTrucks: boolean;
   /** INTIDs as written in the file, in file order. */
   intids: number[];
+  /** Counted columns that Synchro has under another name, or not at all. */
+  names: NameToSet[];
+}
+
+/** A counted approach or movement that the engineer has to match to the Synchro network. */
+export interface NameToSet {
+  intid: number;
+  /** Such as NB, or EBT for one movement. */
+  column: string;
+  vehicles: number;
+  value: string | null;
+  options: string[];
 }
 
 /** One intersection in one period. */
@@ -97,11 +111,36 @@ const dayOf = (date: string): Day => DAYS[new Date(`${date}T00:00:00Z`).getUTCDa
 export const sameHeader = (a: unknown, b: string): boolean => String(a ?? '').trim().toLowerCase() === b.toLowerCase();
 const findSheet = (sheets: readonly Sheet[], name: string) => sheets.find((s) => sameHeader(s.name, name));
 
-/** The value in the file, before any correction. */
+const isDirection = (text: string): text is Direction => text in LEG_NAMES;
+
+/** Synchro's name for a column of the file. Most columns already have it. */
+function synchroName(file: CountFile, intid: unknown, header: string): string {
+  const own = file.names[`${intid}|${header}`];
+  if (own) return own;
+  const leg = Object.keys(LEG_NAMES).find((d) => sameHeader(LEG_NAMES[d as Direction], header));
+  if (leg) {
+    const to = file.names[`${intid}|${leg}`];
+    return to && isDirection(to) ? LEG_NAMES[to] : header;
+  }
+  const to = file.names[`${intid}|${header.slice(0, 2)}`];
+  return to ? to + header.slice(2) : header;
+}
+
+/** The value in the file, before any correction. The header is the one in the file. */
 export function fileValue(file: CountFile, sheet: string, row: number, header: string): unknown {
   const rows = findSheet(file.sheets, sheet)?.rows;
   const column = rows?.[0]?.findIndex((h) => sameHeader(h, header)) ?? -1;
   return column < 0 ? null : (rows?.[row - 1]?.[column] ?? null);
+}
+
+/** The column of the file that a Synchro name comes from in one row. */
+export function fileHeader(file: CountFile, sheet: string, row: number, name: string): string {
+  if (Object.keys(file.names).length === 0) return name;
+  const rows = findSheet(file.sheets, sheet)?.rows;
+  const headers = (rows?.[0] ?? []).map((h) => String(h ?? '').trim());
+  const intid = rows?.[row - 1]?.[headers.findIndex((h) => sameHeader(h, 'INTID'))];
+  const renamed = headers.filter((h) => h !== '' && !sameHeader(synchroName(file, intid, h), h));
+  return renamed.find((h) => sameHeader(synchroName(file, intid, h), name)) ?? name;
 }
 
 /** The cell a correction stands for: a number when it is one, empty when it is empty, else the text itself. */
@@ -111,37 +150,63 @@ export const correctedValue = ({ value }: Correction): unknown => {
 };
 
 /** The sheets with the corrections and node numbers of the study put in. The file's own sheets don't change. */
-function usedSheets(file: CountFile, corrections: Study['corrections']): Sheet[] {
+function usedSheets(file: CountFile, corrections: Study['corrections']): { sheets: Sheet[]; clashes: TemplateProblem[] } {
+  const clashes: TemplateProblem[] = [];
   const own = Object.entries(corrections).flatMap(([key, correction]) => {
     const [id, sheet, row, header] = key.split('|');
     return id === file.id ? [{ sheet: sheet!, row: Number(row), header: header!, value: correctedValue(correction) }] : [];
   });
-  return file.sheets.map((sheet) => {
+  const sheets = file.sheets.map((sheet) => {
     const headers = sheet.rows[0] ?? [];
     const column = (header: string) => headers.findIndex((h) => sameHeader(h, header));
-    const rows = [...sheet.rows];
+    const rows = sheet.rows.map((row) => [...row]);
     const set = (row: number, at: number, value: unknown) => {
-      if (at < 0 || !rows[row]) return;
-      const cells: unknown[] = Array.from({ length: Math.max(rows[row].length, at + 1) }, (_, i) => rows[row]![i] ?? null);
+      const cells = rows[row];
+      if (at < 0 || !cells) return;
+      while (cells.length <= at) cells.push(null);
       cells[at] = value;
-      rows[row] = cells;
     };
     for (const c of own) if (sameHeader(sheet.name, c.sheet)) set(c.row - 1, column(c.header), c.value);
     const intid = column('INTID');
     if (intid >= 0) {
+      const names = [...headers];
+      const movesOf = new Map<unknown, { from: number; to: string }[]>();
       for (let row = 1; row < rows.length; row++) {
-        const node = file.nodes[String(rows[row]![intid])];
+        const before = [...rows[row]!];
+        const id = before[intid];
+        const moves = movesOf.get(id) ?? headers.flatMap((h, from) => {
+          const text = String(h ?? '').trim();
+          const to = text === '' ? text : synchroName(file, id, text);
+          return sameHeader(to, text) ? [] : [{ from, to }];
+        });
+        movesOf.set(id, moves);
+        // Every renamed column is emptied first, because one can take the name of another.
+        for (const { from } of moves) set(row, from, null);
+        for (const { from, to } of moves) {
+          let at = names.findIndex((h) => sameHeader(h, to));
+          if (at < 0) at = names.push(to) - 1;
+          if ((rows[row]![at] ?? null) !== null) {
+            const name = SHEETS.find((s) => sameHeader(sheet.name, s)) ?? 'Vehicles';
+            clashes.push({ sheet: name, row: row + 1, message: `${to} has counts in two columns` });
+            set(row, at, null);
+          } else set(row, at, before[from]);
+        }
+        const node = file.nodes[String(id)];
         if (node !== undefined) set(row, intid, node);
       }
+      rows[0] = names;
     }
     return { name: sheet.name, rows };
   });
+  return { sheets, clashes };
 }
 
 const EMPTY: Network = { units: null, nodes: [], legs: [], movements: [], problems: [] };
 
 function readFile(file: CountFile, study: Study, network: Network | null): FileResult {
-  const template = readCountTemplate(usedSheets(file, study.corrections));
+  const { sheets, clashes } = usedSheets(file, study.corrections);
+  const template = readCountTemplate(sheets);
+  template.problems.unshift(...clashes);
   const vehicles = findSheet(file.sheets, 'Vehicles')?.rows ?? [];
   const column = vehicles[0]?.findIndex((h) => sameHeader(h, 'INTID')) ?? -1;
   const intids = [...new Set(vehicles.slice(1).map((r) => r[column]).filter((v): v is number => typeof v === 'number'))];
@@ -149,7 +214,62 @@ function readFile(file: CountFile, study: Study, network: Network | null): FileR
   const matched = network
     ? matchTemplate(template, network, { trucksIncluded: file.trucksIncluded ?? true })
     : { counts: [], problems: template.problems, notes: [] };
-  return { file, template, ...matched, hasTrucks: hasTrucks(template), intids };
+  const names = network ? namesToSet(file, network, intids, column) : [];
+  // Until the names are set, every turn there would be listed as missing or not in Synchro.
+  const waiting = new Set(names.filter((n) => n.value === null && n.vehicles > 0).map((n) => file.nodes[n.intid] ?? n.intid));
+  const about = (message: string) => Number(/ at intersection (\d+)/.exec(message)?.[1] ?? NaN);
+  const problems = matched.problems.filter((p) => p.row !== null || !waiting.has(about(p.message)));
+  for (const node of waiting) {
+    const open = names.filter((n) => n.value === null && n.vehicles > 0 && (file.nodes[n.intid] ?? n.intid) === node).map((n) => n.column);
+    problems.push({ sheet: 'Vehicles', row: null, message: `${open.join(', ')} at intersection ${node} ${open.length === 1 ? 'is' : 'are'} not in Synchro. Match under Count locations` });
+  }
+  return { file, template, ...matched, problems, hasTrucks: hasTrucks(template), intids, names };
+}
+
+/** Counted approaches and movements that the Synchro network has no such name for. */
+function namesToSet(file: CountFile, network: Network, intids: number[], intidColumn: number): NameToSet[] {
+  const rows = findSheet(file.sheets, 'Vehicles')?.rows ?? [];
+  const headers = (rows[0] ?? []).map((h) => String(h ?? '').trim().toUpperCase());
+  return intids.flatMap((intid) => {
+    const node = file.nodes[intid] ?? intid;
+    const movements = network.movements.filter((m) => m.node === node).map((m) => m.name);
+    if (movements.length === 0) return [];
+    const legs = network.legs.filter((l) => l.node === node).map((l) => l.direction as string);
+    const totals = new Map<string, number>();
+    const here = rows.slice(1).filter((r) => r[intidColumn] === intid);
+    headers.forEach((h, i) => {
+      if (!/^(NB|SB|EB|WB|NE|NW|SE|SW)[LTRU]2?$/.test(h)) return;
+      const values = here.map((r) => r[i]).filter((v): v is number => typeof v === 'number');
+      if (values.length > 0) totals.set(h, values.reduce((x, y) => x + y, 0));
+    });
+    const counted = [...new Set([...totals.keys()].map((h) => h.slice(0, 2)))];
+    const vehicles = (approach: string) => [...totals].reduce((sum, [h, n]) => sum + (h.startsWith(approach) ? n : 0), 0);
+    const taken = (options: string[], used: (string | undefined)[], own: string | undefined) =>
+      options.filter((o) => o === own || !used.includes(o));
+
+    // Where one approach has another name, one with the same name can still be another road, so all are listed.
+    const other = counted.some((a) => vehicles(a) > 0 && !legs.includes(a));
+    const valueOf = (a: string) => file.names[`${intid}|${a}`] ?? (legs.includes(a) ? a : undefined);
+    const approaches = !other ? [] : counted.flatMap((column): NameToSet[] => {
+      const own = valueOf(column);
+      const options = taken(legs, counted.map(valueOf), own);
+      // An approach nobody used needs a match only when Synchro has a road left for it.
+      if (vehicles(column) === 0 && options.length === 0) return [];
+      return [{ intid, column, vehicles: vehicles(column), value: own ?? null, options }];
+    });
+    const open = approaches.filter((a) => a.value === null).map((a) => a.column);
+    const singles = [...totals.keys()].filter((h) => {
+      if (totals.get(h) === 0 || h.endsWith('U') || open.includes(h.slice(0, 2))) return false;
+      const { [`${intid}|${h}`]: _, ...others } = file.names;
+      return !movements.includes(synchroName({ ...file, names: others }, intid, h));
+    });
+    const singleNames = singles.map((column): NameToSet => {
+      const own = file.names[`${intid}|${column}`];
+      const used = headers.filter((h) => (totals.get(h) ?? 0) > 0 && h !== column).map((h) => synchroName(file, intid, h));
+      return { intid, column, vehicles: totals.get(column)!, value: own ?? null, options: taken(movements, used, own) };
+    });
+    return [...approaches, ...singleNames];
+  });
 }
 
 export function periodWindow(period: Period): { start: number; end: number } | string {
@@ -193,7 +313,7 @@ export function calculate(study: Study): Results {
   const nodes = [...new Set(files.flatMap((f) => f.counts.map((c) => c.node)))].sort((a, b) => a - b);
   const intersections = [...new Set((network ?? EMPTY).movements.map((m) => m.node))];
   const uncounted = intersections.filter((n) => !nodes.includes(n)).sort((a, b) => a - b);
-  const locations = JSON.stringify([study.existingNetwork, files.map((f) => [f.file.id, f.intids.map((id) => f.file.nodes[id] ?? id)])]);
+  const locations = JSON.stringify([study.existingNetwork, files.map((f) => [f.file.id, f.intids.map((id) => f.file.nodes[id] ?? id), f.file.names])]);
   if (network && files.length > 0 && study.locationsConfirmed !== locations) setupErrors.push('Count locations not confirmed');
 
   const slots = new Map<string, Slot>();
@@ -251,8 +371,13 @@ function findSlot(study: Study, files: FileResult[], node: number, period: Perio
 function addPeaks(study: Study, network: Network | null, period: Period, slots: Slot[]): void {
   const window = periodWindow(period);
   if (typeof window === 'string') return;
-  const countOf = (slot: Slot): IntersectionCount | null =>
-    slot.errors.length > 0 ? null : (slot.file?.counts.find((c) => c.node === slot.node && c.date === slot.date) ?? null);
+  const countOf = (slot: Slot): IntersectionCount | null => {
+    const count = slot.file?.counts.find((c) => c.node === slot.node && c.date === slot.date);
+    if (!count || slot.errors.length > 0) return null;
+    // A U-turn counted as 0 all day adds nothing, and at a node with two left turns it would have no place to go.
+    const unused = (id: string) => count.intervals.every((i) => i.vehicles[id] === 0);
+    return { ...count, movements: count.movements.filter((m) => m.turn !== 'uturn' || !unused(m.id)) };
+  };
   const usable = slots.flatMap((slot) => { const count = countOf(slot); return count ? [{ slot, count }] : []; });
 
   const search = (group: typeof usable): void => {
@@ -261,7 +386,16 @@ function addPeaks(study: Study, network: Network | null, period: Period, slots: 
     try {
       peak = findPeakHour(group.map((g) => g.count), window);
     } catch (error) {
-      for (const { slot } of group) slot.errors.push(readable(network, slot.node, (error as Error).message));
+      // Say which counts are in the way, not only that no hour is complete.
+      const gaps = group.flatMap(({ count }) => {
+        for (let start = window.start; start + 60 <= window.end; start += 15) {
+          const rows = hourIntervals(count, start);
+          if (!Array.isArray(rows)) return [`intersection ${rows.intersection}, ${readable(network, rows.intersection, rows.message)}`];
+        }
+        return [];
+      });
+      const message = [readable(network, 0, (error as Error).message), ...gaps.slice(0, 5)].join('; ');
+      for (const { slot } of group) slot.errors.push(message);
       return;
     }
     const skipped = peak.skipped.map(({ start, problems }) =>
@@ -340,6 +474,7 @@ export function locate(results: Results, file: FileResult, problem: TemplateProb
 /** The cells of a movement with no counts at all, to set to 0 when the engineer says no one used it. */
 export function blankCells(file: FileResult, node: number, header: string): string[] {
   const cells = (sheet: SheetName, rows: TemplateRow[]) =>
-    rows.filter((r) => r.node === node && r.values[header] === null).map((r) => cellKey(file.file.id, sheet, r.row, header));
+    rows.filter((r) => r.node === node && r.values[header] === null)
+      .map((r) => cellKey(file.file.id, sheet, r.row, fileHeader(file.file, sheet, r.row, header)));
   return [...cells('Vehicles', file.template.vehicles), ...(file.hasTrucks ? cells('Trucks', file.template.trucks) : [])];
 }

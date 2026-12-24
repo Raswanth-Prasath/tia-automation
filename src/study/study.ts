@@ -22,6 +22,11 @@ export interface CountFile {
   trucksIncluded: boolean | null;
   /** INTIDs in the file that stand for another Synchro node. */
   nodes: Record<string, number>;
+  /**
+   * Columns that have another name in Synchro, by "INTID|column". An approach such as "1|NB" stands for all
+   * its turns and its crosswalk, and a movement such as "1|EBT" for itself only.
+   */
+  names: Record<string, string>;
 }
 
 export interface NetworkFile {

@@ -26,7 +26,7 @@ async function readUpload(file: File): Promise<{ count: CountFile } | { network:
   if (/\.xlsx$/i.test(file.name)) {
     const sheets = readXlsx(bytes);
     if (!sheets.some((s) => s.name.trim().toLowerCase() === 'vehicles')) throw new Error('No Vehicles sheet. Use the count template');
-    return { count: { ...base, sheets, trucksIncluded: null, nodes: {} } };
+    return { count: { ...base, sheets, trucksIncluded: null, nodes: {}, names: {} } };
   }
   if (/\.csv$/i.test(file.name)) {
     const network: NetworkFile = { ...base, ...decodeBytes(bytes) };
@@ -206,6 +206,7 @@ export function Setup({ study, results, edit, say, go }: Props) {
               </button>
             </div>
             <Locations results={results} setFile={setFile} />
+            <Names results={results} setFile={setFile} />
           </>
         )}
 
@@ -257,14 +258,16 @@ function CountDetails({ f, results, edit, go, setFile }: {
   const answer = f.file.trucksIncluded;
   return (
     <>
-      <Field label="Vehicles sheet" width={260}>
-        <select value={answer === null ? '' : String(answer)}
-          onChange={(e) => setFile(f.file.id, { trucksIncluded: e.target.value === '' ? null : e.target.value === 'true' })}>
-          <option value="">Select</option>
-          <option value="false">Excludes trucks</option>
-          <option value="true">Includes trucks</option>
-        </select>
-      </Field>
+      <div className="row">
+        <Field label="Vehicles sheet" width={260}>
+          <select value={answer === null ? '' : String(answer)}
+            onChange={(e) => setFile(f.file.id, { trucksIncluded: e.target.value === '' ? null : e.target.value === 'true' })}>
+            <option value="">Select</option>
+            <option value="false">Excludes trucks</option>
+            <option value="true">Includes trucks</option>
+          </select>
+        </Field>
+      </div>
       {f.problems.length > 0 && (
         <>
           <h3>Errors</h3>
@@ -344,5 +347,44 @@ function Locations({ results, setFile }: { results: Results; setFile: (id: strin
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Counted approaches and movements that have another name in Synchro, as at a skewed intersection. */
+function Names({ results, setFile }: { results: Results; setFile: (id: string, change: Partial<CountFile>) => void }) {
+  if (results.files.every((f) => f.names.length === 0)) return null;
+  return (
+    <>
+      <h3>Approaches with another name in Synchro</h3>
+      <div className="scroll">
+        <table>
+          <thead><tr><th>Count file</th><th>INTID</th><th>Counted as</th><th>Vehicles</th><th>In Synchro</th></tr></thead>
+          <tbody>
+            {results.files.flatMap(({ file, names }) =>
+              names.map(({ intid, column, vehicles, value, options }) => (
+                <tr key={`${file.id} ${intid} ${column}`}>
+                  <th scope="row">{file.name}</th>
+                  <td>{intid}</td>
+                  <td>{column}</td>
+                  <td>{vehicles.toLocaleString('en-US')}</td>
+                  <td>
+                    <select aria-label={`Synchro name for ${column} at INTID ${intid}`} className={value === null && vehicles > 0 ? 'missing' : ''} value={value ?? ''}
+                      onChange={(e) => {
+                        const key = `${intid}|${column}`;
+                        // Another approach has other turns, so what was set for single turns no longer holds.
+                        const others = Object.fromEntries(Object.entries(file.names).filter(([k]) => !k.startsWith(key)));
+                        setFile(file.id, { names: e.target.value === '' ? others : { ...others, [key]: e.target.value } });
+                      }}>
+                      <option value="">Select</option>
+                      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  </td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

@@ -3,6 +3,7 @@ import type { TemplateRow } from '../counts/template.ts';
 import {
   byMovement,
   correctedValue,
+  fileHeader,
   fileValue,
   movementName,
   nodeName,
@@ -37,7 +38,7 @@ interface Props {
 const show = (value: unknown): string => (value === null || value === undefined ? '' : String(value));
 
 /** A typed value next to the file's. Typing the file's own value takes the correction away. */
-function correct(study: Study, file: string, original: unknown, key: string, change: Partial<Correction>): Study {
+function correct(study: Study, original: unknown, key: string, change: Partial<Correction>): Study {
   const next: Correction = { value: show(original), reason: '', ...study.corrections[key], ...change };
   const { [key]: _, ...others } = study.corrections;
   const same = correctedValue(next) === (original === '' ? null : original);
@@ -116,13 +117,19 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
   const total = (values: (number | null | undefined)[]) =>
     values.some((v) => v === null || v === undefined) ? '–' : String(values.reduce<number>((a, b) => a + b!, 0));
 
+  const inFile = (r: TemplateRow, h: string) => {
+    const header = fileHeader(file!, sheet, r.row, h);
+    return { key: cellKey(file!.id, sheet, r.row, header), value: fileValue(file!, sheet, r.row, header) };
+  };
   const text = (r: TemplateRow, h: string): string => {
-    const c = study.corrections[cellKey(file!.id, sheet, r.row, h)];
-    return c ? c.value : show(fileValue(file!, sheet, r.row, h));
+    const { key, value } = inFile(r, h);
+    return study.corrections[key]?.value ?? show(value);
   };
   const change = (cells: { r: TemplateRow; h: string; value: string }[], step = '') =>
-    edit((s) => cells.reduce((next, { r, h, value }) =>
-      correct(next, file!.id, fileValue(file!, sheet, r.row, h), cellKey(file!.id, sheet, r.row, h), { value }), s), step);
+    edit((s) => cells.reduce((next, { r, h, value }) => {
+      const cell = inFile(r, h);
+      return correct(next, cell.value, cell.key, { value });
+    }, s), step);
   const has = (r: TemplateRow, h: string) => h in r.values;
 
   const copyDown = ({ row, column }: CellAt) => {
@@ -142,8 +149,8 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
   };
 
   const selected = cell && rows.find((r) => r.row === cell.row && has(r, cell.header));
-  const correction = selected && file ? study.corrections[cellKey(file.id, sheet, selected.row, cell.header)] : undefined;
-  const original = selected && file ? show(fileValue(file, sheet, selected.row, cell.header)) || 'blank' : '';
+  const correction = selected && file ? study.corrections[inFile(selected, cell.header).key] : undefined;
+  const original = selected && file ? show(inFile(selected, cell.header).value) || 'blank' : '';
 
   return (
     <>
@@ -181,7 +188,7 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
                     <th scope="row">{formatTime(r.start)}</th>
                     {columns.map((h, j) => {
                       if (!has(r, h)) return <td key={h}>–</td>;
-                      const k = cellKey(file!.id, sheet, r.row, h);
+                      const k = inFile(r, h).key;
                       const used = r.values[h];
                       const bad = used === null && (h.endsWith('U') ? text(r, h) !== '' : true);
                       const kind = [bad && 'bad', k in study.corrections && 'edited', selected === r && cell?.header === h && 'on'].filter(Boolean).join(' ');
@@ -193,7 +200,7 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
                         </td>
                       );
                     })}
-                    <td>{total(columns.filter((h) => !(h.endsWith('U') && (r.values[h] ?? null) === null)).map((h) => r.values[h]))}</td>
+                    <td className="total">{total(columns.filter((h) => !(h.endsWith('U') && (r.values[h] ?? null) === null)).map((h) => r.values[h]))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -218,6 +225,7 @@ function PeakTable({ slot, results }: { slot: Slot; results: Results }) {
   const { volumes, factors } = slot;
   if (!volumes || !factors) return null;
   const movements = slot.file!.counts.find((c) => c.node === slot.node && c.date === slot.date)!.movements
+    .filter((m) => m.id in volumes)
     .map((m) => ({ ...m, name: movementName(results.network, slot.node, Number(m.from), Number(m.to)) ?? m.id }))
     .sort((a, b) => byMovement(a.name, b.name));
   const of = (id: string) => factors.find((f) => f.movements.includes(id))!;
@@ -259,8 +267,9 @@ function Panel({ study, results, edit, slot, place }: Pick<Props, 'study' | 'res
   const file = slot.file?.file;
   const key = slotKey(slot.node, slot.period.id);
   const row = cell && slot.rows[sheet].find((r) => r.row === cell.row && cell.header in r.values);
-  const k = file && row ? cellKey(file.id, sheet, row.row, cell.header) : null;
-  const original = file && row ? fileValue(file, sheet, row.row, cell.header) : null;
+  const header = file && row ? fileHeader(file, sheet, row.row, cell.header) : '';
+  const k = file && row ? cellKey(file.id, sheet, row.row, header) : null;
+  const original = file && row ? fileValue(file, sheet, row.row, header) : null;
   const correction = k ? study.corrections[k] : undefined;
   const restore = () => edit((s) => {
     const { [k!]: _, ...others } = s.corrections;
@@ -287,18 +296,18 @@ function Panel({ study, results, edit, slot, place }: Pick<Props, 'study' | 'res
           <>
             <h3>{cell.header} at {formatTime(row.start)}</h3>
             <div className="pair"><span>File value</span><strong>{show(original) || 'Blank'}</strong></div>
-            <span className="muted">{sheet} sheet, row {row.row}</span>
+            <span className="muted">{sheet} sheet, row {row.row}, column {header}</span>
             <Field label="Correction">
               <input type="text" inputMode="numeric" placeholder="None" value={correction?.value ?? ''}
                 onChange={(e) => edit((s) => {
-                  if (e.target.value.trim() !== '') return correct(s, file.id, original, k, { value: e.target.value });
+                  if (e.target.value.trim() !== '') return correct(s, original, k, { value: e.target.value });
                   const { [k]: _, ...others } = s.corrections;
                   return { ...s, corrections: others };
                 }, k)} />
             </Field>
             <Field label="Reason">
               <input type="text" disabled={!correction} value={correction?.reason ?? ''}
-                onChange={(e) => edit((s) => correct(s, file.id, original, k, { reason: e.target.value }), `reason ${k}`)} />
+                onChange={(e) => edit((s) => correct(s, original, k, { reason: e.target.value }), `reason ${k}`)} />
             </Field>
             <div className="pair"><span>Used</span><strong>{row.values[cell.header] ?? 'Missing'}</strong></div>
             <button type="button" disabled={!correction} onClick={restore}>Restore file value</button>
