@@ -19,6 +19,7 @@ The only list of features for this software.
 - Lanes view, read only: one intersection drawn from the loaded Synchro file, with lanes, storage, taper, speed and signal or stop control. Missing values are flagged.
 - Diverted trips: cars already on nearby roads that change route to visit the site, handled apart from pass-by.
 - Calculation report for the study appendix: every input with its source, and each step from counts to scenario volumes, so an engineer can check it by hand. Readable, aligned tables. The user picks Letter or A4, and portrait or landscape.
+- SIDRA export: write each scenario's volumes into SIDRA's own VOLUMES Excel Utility, one intersection at a time. Import into SIDRA not tested yet.
 
 ## v1 (build in this order)
 | # | Feature | Done when | Status |
