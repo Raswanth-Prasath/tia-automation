@@ -23,7 +23,7 @@ The only list of features for this software.
 | 2 | Read 15-minute turning counts | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | Not started |
 | 3 | Assumptions in one place, each with a source and confirmed / to confirm | No calculation input is typed anywhere else | Not started |
 | 4 | Volume engine: count, balancing (option), new driveways without a count, growth by future year, developments by phase and land use code, trips typed or generated from the user's ITE file, pass-by and internal capture typed or automatic from the user's ITE and NCHRP 684 files, construction traffic (option), No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Written up to the scenario volumes. Matches one workbook on every movement; needs a second network |
-| 5 | Trip routing on any network, with manual override per route | Trips in = trips out at every node, apart from driveways and gateways | Not started |
+| 5 | Trip routing on any network, with manual override per route | Trips in = trips out at every node, apart from driveways and gateways | Paths between picked nodes and their movements are written. The screen and the in = out check are next |
 | 6 | Access changes: blocked turns rerouted through a U-turn | U-turns are added to the left turn in Synchro | Not started |
 | 7 | Write merge files: one per scenario and peak hour, chosen records only | File merges into Synchro with no manual edits | Not started |
 | 8 | Out-of-date tracking | Changing an input flags only the files whose volumes changed | Not started |
