@@ -23,7 +23,7 @@ The only list of features for this software.
 | # | Feature | Done when | Status |
 |---|---|---|---|
 | 1 | Read Synchro combined UTDF CSV, one network per year | Unchanged file round trip is byte-identical | Done. Works on a file saved by Synchro 12 |
-| 2 | Read 15-minute turning counts | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | Not started |
+| 2 | Read 15-minute turning counts, from the tool's own Excel template or a vendor's file | Peak hour (common or individual), PHF, truck % and peds match the reference workbook | The template reader is written. Vendor files not started |
 | 3 | Assumptions in one place, each with a source and confirmed / to confirm | No calculation input is typed anywhere else | Not started |
 | 4 | Volume engine: count, balancing (option), new driveways without a count, growth by future year, developments by phase and land use code, trips typed or generated from the user's ITE file, pass-by and internal capture typed or automatic from the user's ITE and NCHRP 684 files, construction traffic (option), No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Written up to the scenario volumes. Matches one workbook on every movement; needs a second network |
 | 5 | Trip routing on any network, with manual override per route | Trips in = trips out at every node, apart from driveways and gateways | Not started |
