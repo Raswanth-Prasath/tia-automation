@@ -33,6 +33,7 @@ function grid(change: Partial<MergeInput> = {}): MergeInput {
         "E>S": 41, "E>W": 42, "E>N": 43,
       },
     },
+    countedVolumes: { First: { "S>S": 12 } },
     factors: { First: [factor(["S>W", "S>S"], 0.85, 4, 7), ...TURNS.filter((m) => m.id !== "S>W").map((m) => factor([m.id]))] },
     records: MERGE_RECORDS,
     ...change,
@@ -121,7 +122,7 @@ describe("writing a merge file", () => {
     expect(decode(file.bytes)).toContain("\nVolume,10,,,,1,2,3,4,,,,,19,6,7,8,9,10,,,,,,,11,12,13,,");
     // Both left turns from D share the through lane.
     expect(writeMergeFile(input([go("D", "D", "uturn")])).problems).toContain(
-      "D>D at First has U-turns (15), but node 10 has no left turn lane there in Synchro",
+      "D>D at First has U-turns (15), but node 10 has no left turn lane there in Synchro, and 15 of them were not counted, so they can't move to the through movement",
     );
   });
 });
@@ -130,10 +131,34 @@ describe("U-turns", () => {
   const noLeftLane = network(text("grid.csv").replace("Lanes,1,1,1,0,", "Lanes,1,0,1,0,"));
   const withoutUturns = { First: { ...grid().volumes.First!, "S>S": 0 } };
 
-  it("stops when the left turn has no lane of its own", () => {
+  it("moves counted U-turns to the through movement when the left turn has no lane, and lists them", () => {
     const file = writeMergeFile(grid({ network: noLeftLane }));
-    expect(file.problems).toEqual(["S>S at First has U-turns (12), but node 1 has no left turn lane there in Synchro"]);
+    expect(file.problems).toEqual([]);
+    expect(decode(file.bytes)).toContain("Volume,1,64,23,12,");
+    expect(file.movedUturns).toEqual([{ intersection: "First", node: 1, uturn: "S>S", volume: 12, to: "NBT" }]);
+    expect(file.values.find((v) => v.movement === "NBT")?.from).toEqual(["S>N", "S>S"]);
+    expect(writeMergeFile(grid()).movedUturns).toEqual([]);
+  });
+
+  it("stops when some of the U-turns were not counted", () => {
+    const file = writeMergeFile(grid({ network: noLeftLane, countedVolumes: { First: { "S>S": 2 } } }));
+    expect(file.problems).toEqual([
+      "S>S at First has U-turns (12), but node 1 has no left turn lane there in Synchro, and 10 of them were not counted, so they can't move to the through movement",
+    ]);
     expect(file.bytes).toBeNull();
+    expect(file.movedUturns).toEqual([]);
+  });
+
+  it("stops when the approach has no through movement", () => {
+    const { "S>N": _, ...volumes } = grid().volumes.First!;
+    const file = writeMergeFile(grid({
+      network: noLeftLane,
+      intersections: [{ id: "First", movements: [...TURNS.filter((m) => m.id !== "S>N"), movement("S", "S")], count: "checked" }],
+      volumes: { First: volumes },
+    }));
+    expect(file.problems).toContain(
+      "S>S at First has U-turns (12), but node 1 has no left turn lane there in Synchro, and there is no single through movement to add them to",
+    );
   });
 
   it("stops when two left turns have a lane, because either could take it", () => {
