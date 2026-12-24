@@ -28,7 +28,7 @@ The only list of features for this software.
 | 4 | Volume engine: count, balancing (option), new driveways without a count, growth by future year, developments by phase and land use code, trips typed or generated from the user's ITE file, pass-by and internal capture typed or automatic from the user's ITE and NCHRP 684 files, construction traffic (option), No Build, access change, Build | Every movement matches the reference workbooks on two different networks | Written up to the scenario volumes. Matches one workbook on every movement; needs a second network |
 | 5 | Trip routing on any network, with manual override per route | Trips in = trips out at every node, apart from driveways and gateways | Paths between picked nodes and their movements are written. The screen and the in = out check are next |
 | 6 | Access changes: blocked turns rerouted through a U-turn | U-turns are added to the left turn in Synchro | Not started |
-| 7 | Write merge files: one per scenario and peak hour, chosen records only | File merges into Synchro with no manual edits | Not started |
+| 7 | Write merge files: one per scenario and peak hour, chosen records only | File merges into Synchro with no manual edits | Written: volume, PHF, truck % and pedestrians. U-turns need a left turn lane in Synchro, otherwise the file is stopped. Matches one workbook on every scenario, except U-turns on approaches without that lane. Merged into Synchro 12 once, and every value landed |
 | 8 | Out-of-date tracking | Changing an input flags only the files whose volumes changed | Not started |
 | 9 | Checks, each year against its own network | No check compares a future year with today's network | Not started |
 | 10 | Read Synchro .txt reports: LOS, delay, 95% queue. Signals need two reports: HCM 7th and Lanes, Volumes, Timings (HCM has no 95% queue) | Every value matches the report it came from; an unreadable or missing intersection stops the import | First reader works on signal and two-way stop samples, not in this repository yet. Needs all-way stop and roundabout samples |
@@ -64,6 +64,9 @@ The only list of features for this software.
 - **A network far from 0,0 opens out of view.** Center new networks on 0,0. Never move an existing network's coordinates, or it will not match its aerial.
 - **Merge files do not need coordinates,** so none of this affects the scenario files.
 - **Timing, phases and storage survive opening.** A full-size combined CSV opened in Synchro 12 and saved again was the same, except for `SatFlowRTOR` at two unsignalized intersections.
+- **A left or right turn with 0 lanes is not lost.** In a file saved by Synchro 12, its volume is counted in the lane group of the movement next to it.
+- **Merge changes only what the file holds.** After a merge in Synchro 12, every volume, PHF, truck % and pedestrian value matched the file, and those rows stayed the same at intersections where the file had none. Geometry and timing settings stayed the same, apart from one leg below. Synchro recalculated its own results, such as flows and actual green times.
+- **A volume on a turn into a closed leg can change the network.** After the merge, a leg with 0 lanes leaving the intersection had 1. One vehicle on the turn into it is the likely cause.
 - **Still to confirm:** zones. The combined CSVs seen so far have no zone column.
 
 ## Done
