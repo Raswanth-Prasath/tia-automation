@@ -35,7 +35,7 @@ The only list of features for this software.
 | 9 | Checks, each year against its own network | No check compares a future year with today's network | Not started |
 | 10 | Read Synchro .txt reports: LOS, delay, 95% queue. Signals need two reports: HCM 7th and Lanes, Volumes, Timings (HCM has no 95% queue) | Every value matches the report it came from; an unreadable or missing intersection stops the import | First reader works on signal and two-way stop samples, not in this repository yet. Needs all-way stop and roundabout samples |
 | 10b | One method per intersection: HCM 7th where every scenario has it, otherwise Synchro's own delay and LOS for all scenarios. No note needed in the report; the tool still shows which was used | No Build and Build never mix methods at one intersection | First version works, not in this repository yet |
-| 11 | Simple UI with a Table / Map switch (only after #4 passes) | A full study runs without touching code | Written: Setup, Counts, Growth and PHF, Trip generation, Trip distribution, Volumes, Export. Not in the screens yet: automatic pass-by and internal capture, construction traffic |
+| 11 | Simple UI with a Table / Map switch (only after #4 passes) | A full study runs without touching code | Written: Setup, Counts, Growth and PHF, Trip generation, Trip distribution, Volumes, Export. One set of sizes and colors for every screen, in `DESIGN.md`. Not in the screens yet: automatic pass-by and internal capture, construction traffic |
 
 ## Next, right after v1
 - **Compare with Synchro:** export a scenario after merging and confirm the volumes landed in the right one.
