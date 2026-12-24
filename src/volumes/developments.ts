@@ -53,7 +53,8 @@ export interface Phase {
   openingYear: number;
   /**
    * Share of the phase's trips that were already on the road when traffic was counted.
-   * Needed only when it opened in the count year. An earlier phase counts as 1 and a later one as 0.
+   * Needed only when it opened in the count year. An earlier phase counts as 1 and a later one as 0,
+   * and a later one cannot have any other share.
    */
   alreadyCounted?: number;
   landUses: LandUse[];
@@ -97,6 +98,11 @@ export function shareToAdd(phase: Phase, choice: PhaseChoice): number {
   const counted = phase.alreadyCounted;
   if (counted !== undefined) {
     if (!(counted >= 0 && counted <= 1)) throw new Error(`Phase ${phase.id} has a counted share of ${counted}`);
+    if (counted > 0 && phase.openingYear > choice.countYear) {
+      throw new Error(
+        `Phase ${phase.id} opens in ${phase.openingYear}, after the counts in ${choice.countYear}, so its counted share cannot be ${+(100 * counted).toFixed(4)}%. Clear the share or correct the year`,
+      );
+    }
     return 1 - counted;
   }
   if (phase.openingYear === choice.countYear) {
