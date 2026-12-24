@@ -48,6 +48,13 @@ export function findPlan(study: Study, results: Results): Plan {
   };
 }
 
+/** Something that stops a file, and the step where it is corrected. */
+export interface Issue {
+  step: 1 | 2 | 3 | 4 | 5;
+  text: string;
+  node?: number;
+}
+
 /** The volumes of one scenario in one period, with the parts they come from. */
 export interface ScenarioResult {
   key: string;
@@ -67,7 +74,7 @@ export interface ScenarioResult {
   /** The finished volumes, including through volumes where there is no count. */
   volumes: Volumes;
   factors: Record<string, MovementFactors[]>;
-  errors: string[];
+  errors: Issue[];
 }
 
 export const scenarioKey = (scenario: Scenario, period: Period): string => `${scenario.year} ${scenario.kind}|${period.id}`;
@@ -80,7 +87,8 @@ export function findScenarios(study: Study, results: Results, plan: Plan): Scena
 function findScenario(study: Study, results: Results, plan: Plan, scenario: Scenario, period: Period): ScenarioResult {
   const { area } = plan;
   const { countYear } = results.future;
-  const errors: string[] = [];
+  const errors: Issue[] = [];
+  const add = (step: Issue['step'], texts: string[], node?: number) => errors.push(...texts.map((text) => ({ step, text, ...(node === undefined ? {} : { node }) })));
   const isExisting = scenario.kind === 'existing';
   const year: YearResult | undefined = isExisting ? undefined : results.future.years.find((y) => y.year === scenario.year);
   const networkId = (isExisting ? study.existingNetwork : year?.entry.network) ?? '';
@@ -89,9 +97,9 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
     key: scenarioKey(scenario, period), scenario, period, networkId, errors, factors: {},
     existing: {}, growth: {}, others: {}, rounding: {}, site: {}, rerouted: {}, counted: {}, volumes: {},
   };
-  errors.push(...results.setupErrors, ...area.problems);
-  if (year) errors.push(...year.errors, ...(year.confirmed ? [] : ['Growth rate not confirmed']));
-  if (!results.future.settingsConfirmed) errors.push('PHF and heavy vehicle settings not confirmed');
+  add(1, [...results.setupErrors, ...area.problems]);
+  if (year) add(3, [...year.errors, ...(year.confirmed ? [] : ['growth rate not confirmed'])].map((e) => `${year.entry.year.trim()}: ${e}`));
+  if (!results.future.settingsConfirmed) add(3, ['PHF and heavy vehicle settings not confirmed']);
   if (!here) return empty;
 
   const existing: Volumes = {};
@@ -100,7 +108,7 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
   const truckPercent = number(study.uncountedTrucks);
   const settings = phf !== null && phf >= 0.25 && phf <= 1 && truckPercent !== null && isWholePercent(truckPercent)
     ? { phf, truckPercent } : null;
-  if (!settings && here.intersections.some((i) => !i.counted)) errors.push('Intersections without a count: enter PHF from 0.25 to 1 and a whole heavy vehicle %');
+  if (!settings && here.intersections.some((i) => !i.counted)) add(3, ['Intersections without a count: enter PHF from 0.25 to 1 and a whole heavy vehicle %']);
   for (const { id, movements, counted } of here.intersections) {
     if (!counted) {
       if (settings) factors[id] = uncountedFactors(movements.filter((m) => m.turn !== 'uturn'), settings);
@@ -109,14 +117,15 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
     const key = slotKey(Number(id), period.id);
     const slot = results.slots.get(key);
     const volumes = results.future.existing.get(key);
-    errors.push(...(slot?.errors ?? []).map((e) => `Intersection ${id}: ${e}`));
+    add(2, (slot?.errors ?? ['no count']).map((e) => `Intersection ${id}, ${period.name}: ${e}`), Number(id));
+    if (slot && !slot.checked) add(2, [`Intersection ${id}, ${period.name}: counts not checked`], Number(id));
     if (!volumes || !slot) continue;
     factors[id] = slot.factors ?? [];
     existing[id] = { ...volumes };
     for (const m of movements) {
       if (existing[id][m.id] !== undefined) continue;
       if (m.turn === 'uturn' || area.opensLater.has(`${id} ${m.id}`)) existing[id][m.id] = 0;
-      else errors.push(`Intersection ${id}: ${movementName(results.network, Number(id), Number(m.from), Number(m.to)) ?? m.id} has no count`);
+      else add(2, [`Intersection ${id}, ${period.name}: ${movementName(results.network, Number(id), Number(m.from), Number(m.to)) ?? m.id} has no count`], Number(id));
     }
   }
   const result: ScenarioResult = { ...empty, existing, factors };
@@ -127,20 +136,21 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
     const at = here.intersections.find((i) => i.id === id);
     const all = area.intersections.find((i) => i.id === id)!.movements;
     const lost = Object.entries(row).filter(([m, v]) => v !== 0 && !at?.movements.some((x) => x.id === m) && (at || all.find((x) => x.id === m)?.turn !== 'through'));
-    if (lost.length > 0) errors.push(`Intersection ${id} has development trips on a turn that is not in the Synchro network of ${scenario.year}`);
+    if (lost.length > 0) add(5, [`Intersection ${id} has development trips on a turn that is not in the Synchro network of ${scenario.year}`]);
     return at ? [[id, row]] : [];
   }));
   const trips = (kind: 'site' | 'other'): Volumes => {
     const list = plan.developments.map((d, i) => ({ d, routing: plan.routing[i] })).filter(({ d }) => d.entry.kind === kind);
-    const wrong = list.flatMap(({ d, routing }) => [...d.errors, ...(routing?.errors ?? []).map((e) => `${d.entry.name}: ${e}`)]);
-    if (wrong.length > 0) { errors.push(...wrong); return {}; }
+    add(4, list.flatMap(({ d }) => d.errors));
+    add(5, list.flatMap(({ d, routing }) => (routing?.errors ?? []).map((e) => `${d.entry.name}: ${e}`)));
+    if (list.some(({ d, routing }) => !d.development || !routing?.shares)) return {};
     try {
       return inNetwork(developmentVolumes(
         list.map(({ d }) => d.development!), list.map(({ routing }) => routing!.distribution), period.id,
         { studyYear: scenario.year, countYear: countYear! },
       ));
     } catch (error) {
-      errors.push((error as Error).message);
+      add(4, [(error as Error).message]);
       return {};
     }
   };
@@ -166,7 +176,7 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
       const blocked = plan.restrictions.filter(({ entry }) => entry.year === '' || (yearOf(entry.year) ?? Infinity) <= scenario.year);
       const reroutes = blocked.flatMap(({ entry }): Reroute[] => {
         const path = reroute(entry, here);
-        if (typeof path === 'string') { errors.push(`Blocked turn at intersection ${entry.node || '–'}: ${path}`); return []; }
+        if (typeof path === 'string') { add(5, [`Blocked turn at intersection ${entry.node || '–'}: ${path}`]); return []; }
         return [{ blocked: { intersection: entry.node, movement: entry.movement }, path }];
       });
       const after = applyAccessChange(volumes, reroutes);
@@ -176,10 +186,10 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
     result.volumes = fillUncounted(volumes, here.intersections, here.roads);
     for (const { intersection, movement, volume } of negativeVolumes(result.volumes)) {
       const [from, to] = movement.split('>').map((leg) => here.matches[intersection]!.legs[leg]!);
-      errors.push(`Intersection ${intersection}: ${movementName(here.network, Number(intersection), from!, to!) ?? movement} is ${volume}. More cars turn off than arrive`);
+      add(5, [`Intersection ${intersection}, ${period.name}: ${movementName(here.network, Number(intersection), from!, to!) ?? movement} is ${volume}. More cars turn off than arrive`]);
     }
   } catch (error) {
-    errors.push((error as Error).message);
+    add(5, [(error as Error).message]);
   }
   return result;
 }
@@ -197,7 +207,7 @@ export interface ExportFile {
   result: ScenarioResult;
   file: MergeFile;
   /** What stops the file. */
-  errors: string[];
+  errors: Issue[];
   /** Changes when the content of the file changes. */
   signature: string;
 }
@@ -226,7 +236,7 @@ export function findFiles(study: Study, results: Results, plan: Plan, scenarios:
   return files.map((file, i) => {
     const { result } = ready[i]!;
     // Without volumes the file would repeat every movement as missing.
-    const errors = [...new Set(result.errors.length > 0 ? result.errors : file.problems)];
+    const errors = result.errors.length > 0 ? result.errors : [...new Set(file.problems)].map((text): Issue => ({ step: 5, text }));
     return { result, file, errors, signature: file.bytes && errors.length === 0 ? hash(file.bytes) : '' };
   });
 }

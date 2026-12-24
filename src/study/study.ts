@@ -60,7 +60,7 @@ export interface FutureYear {
 export interface TripEntry {
   in: string;
   out: string;
-  /** Pass-by cars that turn in, and turn back out. */
+  /** Pass-by cars that turn in, and turn back out. Or a percent of the external trips. */
   passBy: string;
   /** Internal capture in percent. */
   captureIn: string;
@@ -101,6 +101,7 @@ export interface DevelopmentEntry {
   /** Whether internal capture and pass-by are already taken off the typed trips. */
   net: boolean;
   capture: boolean;
+  passByInput: 'trips' | 'percent';
   landUses: LandUseEntry[];
   /** Whether routes come from the percentages by road, or are drawn one by one. */
   routing: 'percent' | 'routes';

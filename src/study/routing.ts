@@ -212,6 +212,10 @@ export function reroute({ node, movement, uturn }: RestrictionEntry, here: AreaN
   const turnAt = Number(uturn);
   if (uturn === '' || !here.matches[uturn]) return 'select where the U-turn is';
   const out = pathsBetween(here.network, [at.node, turnAt])[0]?.nodes;
+  const arriving = out?.at(-2);
+  if (!here.network.movements.some((m) => m.node === turnAt && m.from === arriving && m.turn === 'left' && m.lanes)) {
+    return `no left turn lane at intersection ${uturn} for the U-turn`;
+  }
   const back = pathsBetween(here.network, [turnAt, at.node])[0]?.nodes;
   if (!out || !back) return `no route to intersection ${uturn} and back`;
   const nodes = [at.legs[from]!, ...out, ...back.slice(1), at.legs[to]!];

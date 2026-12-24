@@ -82,6 +82,8 @@ export function countedLinks(network: Network, counted: readonly number[]): Coun
       const between: number[] = [];
       const seen = new Set([start]);
       let [last, at]: [number, number | undefined] = [start, leg.neighbor];
+      // Two places with the same node number give a road that only one of its ends knows.
+      const joined = (from: number, to: number) => network.legs.some((l) => l.node === to && l.neighbor === from);
       while (at !== undefined && !counted.includes(at) && !seen.has(at)) {
         seen.add(at);
         const here: number = at;
@@ -91,9 +93,9 @@ export function countedLinks(network: Network, counted: readonly number[]): Coun
           ? movements.filter((m) => m.from === last && m.turn === 'through').map((m) => m.to)
           : others;
         if (movements.length > 0) between.push(here);
-        [last, at] = [here, ahead.length === 1 ? ahead[0] : undefined];
+        [last, at] = [here, joined(last, here) && ahead.length === 1 ? ahead[0] : undefined];
       }
-      if (at === undefined || at === start || !counted.includes(at)) continue;
+      if (at === undefined || at === start || !counted.includes(at) || !joined(last, at)) continue;
       const ends = [{ intersection: String(start), leg: String(leg.neighbor) }, { intersection: String(at), leg: String(last) }] as const;
       const key = ends.map((e) => `${e.intersection}|${e.leg}`).sort().join(' ');
       if (!links.has(key)) links.set(key, { a: ends[0], b: ends[1], between });
