@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IntersectionCount } from '../../src/counts/counts.ts';
-import { type FactorSettings, peakHourFactors } from '../../src/counts/factors.ts';
+import { type FactorSettings, peakHourFactors, UNCOUNTED_DEFAULTS, uncountedFactors } from '../../src/counts/factors.ts';
 import { interval, movement } from '../helpers.ts';
 
 const settings: FactorSettings = { cutoff: 20, defaultTruckPercent: 2, phfMethod: 'approach' };
@@ -91,5 +91,25 @@ describe('peakHourFactors', () => {
     const data = count();
     data.intervals[0]!.trucks!['S>N'] = 71;
     expect(() => find('S>N', {}, data)).toThrow('more trucks than vehicles');
+  });
+});
+
+describe('uncountedFactors', () => {
+  const movements = [movement('S', 'S'), movement('S', 'W'), movement('S', 'N')];
+
+  it('starts from a PHF of 0.92 and 2% trucks, and leaves pedestrians unknown', () => {
+    const values = { phf: 0.92, phfRule: 'default', truckPercent: 2, truckRule: 'default', pedestrians: null };
+    expect(uncountedFactors(movements)).toEqual([
+      { movements: ['S>W', 'S>S'], ...values },
+      { movements: ['S>N'], ...values },
+    ]);
+  });
+
+  it('uses what the engineer typed', () => {
+    const typed = { ...UNCOUNTED_DEFAULTS, truckPercent: 4, enteredPhf: { 'S>N': 0.88 }, enteredTruckPercent: { 'S>W': 0 } };
+    expect(uncountedFactors(movements, typed)).toMatchObject([
+      { phf: 0.92, phfRule: 'default', truckPercent: 0, truckRule: 'entered' },
+      { phf: 0.88, phfRule: 'entered', truckPercent: 4, truckRule: 'default' },
+    ]);
   });
 });
