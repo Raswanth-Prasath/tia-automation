@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findPeakHour, hourVolumes } from '../../src/counts/counts.ts';
 import { peakHourFactors } from '../../src/counts/factors.ts';
-import { COUNT_TEMPLATE, hasTrucks, matchTemplate, readCountTemplate } from '../../src/counts/template.ts';
+import { COUNT_TEMPLATE, fillCountTemplate, hasTrucks, matchTemplate, readCountTemplate } from '../../src/counts/template.ts';
 import { readNetwork } from '../../src/synchro/network.ts';
 import { readUtdf } from '../../src/synchro/utdf.ts';
 
@@ -151,11 +151,11 @@ describe('problems in a template', () => {
     const trucks = [...edit(edit(zero, 0, 3, 2), 1, 4, null).slice(0, 3), [DATE, at(9, 0), 1, 5]];
     const walkers = edit(hour([0, 0, 0, 0]), 2, 6, null);
     expect(said(match(sheets(vehicles, trucks, walkers)))).toEqual([
-      'Trucks 5: Vehicles has no row with this date, time and INTID',
+      'Trucks 5: Vehicles has no counts for this date, time and INTID',
       'Trucks 2: NBL has more trucks than vehicles',
       'Trucks 3: NBT is blank or unreadable',
       'Pedestrians 4: West leg is blank or unreadable',
-      'Trucks -: Intersection 1 has no row for 2030-01-15 7:45',
+      'Trucks -: Intersection 1 has no counts for 2030-01-15 7:45',
     ]);
   });
 
@@ -177,5 +177,86 @@ describe('problems in a template', () => {
       'Trucks 1: There is no TIME or INTID column',
       'Pedestrians -: The file has no Pedestrians sheet',
     ]);
+  });
+});
+
+describe('a template filled in ahead', () => {
+  const day = { dates: ['2030-01-15'], periods: [{ start: 0, end: 1440 }], nodes: [1, 2] };
+  type Filled = { name: string; rows: Cells[] }[];
+  const fill = (input: Parameters<typeof fillCountTemplate>[0]): Filled =>
+    fillCountTemplate(input).map(({ name, rows }) => ({ name, rows: rows.map((r) => [...r]) }));
+  /** Types the same 12 counts in every Vehicles row of node 1 from `from` to `to`. */
+  const type = (filled: Filled, from: number, to: number) =>
+    filled.map((s, i) => ({
+      name: s.name,
+      rows: s.rows.map((r, row) => (i === 0 && row >= from / 15 + 1 && row <= to / 15 ? [...r, ...TWELVE, ...BLANK_U] : r)),
+    }));
+
+  it('has one row per 15 minutes and intersection on every sheet, with no counts', () => {
+    const filled = fill(day);
+    expect(filled.map((s) => s.name)).toEqual(['Vehicles', 'Trucks', 'Pedestrians']);
+    for (const [i, { rows }] of filled.entries()) {
+      expect(rows[0]).toEqual(HEADERS[i]);
+      expect(rows).toHaveLength(1 + 2 * 96);
+      expect(rows[1]).toEqual([DATE, 0, 1]);
+      expect(rows[96]).toEqual([DATE, at(23, 45), 1]);
+      expect(rows[97]).toEqual([DATE, 0, 2]);
+    }
+    expect(readCountTemplate(filled)).toMatchObject({ vehicles: [], trucks: [], pedestrians: [], problems: [] });
+    expect(match(filled)).toEqual({ counts: [], problems: [], notes: ['Intersection 1 has no counts', 'Intersection 2 has no counts'] });
+  });
+
+  it('takes several days and periods, and joins periods that overlap', () => {
+    const [vehicles] = fillCountTemplate({
+      dates: ['2030-01-16', '2030-01-15'],
+      periods: [{ start: 960, end: 1020 }, { start: 420, end: 480 }, { start: 450, end: 495 }],
+      nodes: [7],
+    });
+    const rows = vehicles!.rows.slice(1);
+    expect(rows).toHaveLength(2 * 9);
+    expect(rows.map((r) => r[0])).toEqual([...Array(9).fill(DATE), ...Array(9).fill(DATE + 1)]);
+    expect(rows.slice(0, 9).map((r) => Math.round(Number(r[1]) * 1440))).toEqual([420, 435, 450, 465, 480, 960, 975, 990, 1005]);
+  });
+
+  it('refuses dates and times that do not exist', () => {
+    expect(() => fillCountTemplate({ ...day, dates: ['2030-02-30'] })).toThrow('"2030-02-30" is not a date');
+    expect(() => fillCountTemplate({ ...day, dates: [''] })).toThrow('is not a date');
+    for (const period of [{ start: 420, end: 420 }, { start: 425, end: 480 }, { start: 0, end: 1455 }]) {
+      expect(() => fillCountTemplate({ ...day, periods: [period] })).toThrow("A count can't run from");
+    }
+  });
+
+  it('lists the unused hours once, not as missing counts', () => {
+    const filled = type(fill(day), 420, 540);
+    // Row numbers stay those of the sheet.
+    expect(readCountTemplate(filled).vehicles.map((r) => r.row)).toEqual([30, 31, 32, 33, 34, 35, 36, 37]);
+    const { counts, problems, notes } = match(filled);
+    expect(problems).toEqual([]);
+    expect(counts).toHaveLength(1);
+    expect(counts[0]!.intervals.map((i) => i.start)).toEqual([420, 435, 450, 465, 480, 495, 510, 525]);
+    expect(notes).toContain('Blank rows at intersection 1 on 2030-01-15 are taken as not counted: 0:00 to 7:00, 9:00 to 24:00');
+    expect(notes).toContain('Intersection 2 has no counts');
+  });
+
+  it('still lists a blank row between counted ones as missing', () => {
+    const filled = type(fill({ ...day, periods: [{ start: 420, end: 540 }], nodes: [1] }), 0, 120);
+    filled[0]!.rows[3] = filled[0]!.rows[3]!.slice(0, 3);
+    const result = match(filled);
+    expect(said(result)).toEqual(['Vehicles 3: Intersection 1 has no counts from 7:30 to 7:45']);
+    expect(result.notes.join()).not.toContain('Blank rows');
+  });
+
+  it('lists trucks typed where the vehicles are blank', () => {
+    const filled = fill({ ...day, nodes: [1] });
+    filled[1]!.rows[5] = [...filled[1]!.rows[5]!, 3];
+    expect(said(match(filled))).toEqual(['Trucks 6: Vehicles has no counts for this date, time and INTID']);
+  });
+
+  it('leaves INTID blank without a network, and ignores rows nobody used', () => {
+    const filled = fill({ ...day, nodes: [] });
+    expect(filled[0]!.rows[1]).toEqual([DATE, 0, null]);
+    expect(readCountTemplate(filled)).toMatchObject({ vehicles: [], problems: [] });
+    filled[0]!.rows[1] = [DATE, 0, null, 5];
+    expect(said(readCountTemplate(filled))).toEqual(['Vehicles 2: INTID is missing or not a node number']);
   });
 });

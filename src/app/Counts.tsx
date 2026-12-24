@@ -87,7 +87,7 @@ export function Counts({ study, results, edit, place, setPlace, say }: Props) {
         </div>
         {slot
           ? <SlotCounts {...{ study, results, edit, say, slot }} place={{ ...place, node, period: period.id }} setPlace={setPlace} />
-          : <span className="notice">No count at this intersection. Its volumes are set on the Volumes screen, not built yet.</span>}
+          : <span className="notice">No count at this intersection. Its volumes are on the Volumes screen.</span>}
       </div>
       {slot && <Panel study={study} results={results} edit={edit} slot={slot} place={place} />}
     </main>
@@ -280,11 +280,11 @@ function Panel({ study, results, edit, slot, place }: Pick<Props, 'study' | 'res
     <aside>
       <div className="side">
         <h2>{nodeName(results.network, slot.node)}, {slot.period.name}</h2>
-        {slot.file && !slot.trucksCounted && (
+        {slot.file?.file.trucksIncluded && !slot.trucksCounted && (
           <>
             <h3>No truck count</h3>
             <Field label={`Heavy vehicles (%), ${slot.period.name}`}>
-              <input type="text" inputMode="decimal" placeholder="Missing" className={study.truckPercents[key] ? '' : 'missing'} value={study.truckPercents[key] ?? ''}
+              <input type="text" inputMode="numeric" placeholder="Missing" className={study.truckPercents[key] ? '' : 'missing'} value={study.truckPercents[key] ?? ''}
                 onChange={(e) => edit((s) => ({ ...s, truckPercents: { ...s.truckPercents, [key]: e.target.value } }), `hv ${key}`)} />
             </Field>
             <Field label="Source">

@@ -1,4 +1,5 @@
 import type { TextEncodingName } from '../synchro/encoding.ts';
+import type { Growth } from '../volumes/growth.ts';
 import type { Sheet } from '../volumes/passByTable.ts';
 
 export type Day = 'Weekday' | 'Saturday' | 'Sunday';
@@ -42,10 +43,94 @@ export interface Correction {
   reason: string;
 }
 
+export interface FutureYear {
+  id: string;
+  /** As typed, such as 2030. */
+  year: string;
+  /** As typed, in percent a year. */
+  rate: string;
+  method: Growth['method'];
+  source: string;
+  network: string | null;
+  /** The year and rate as they were when the engineer confirmed them. */
+  confirmed: string;
+}
+
+/** As typed, for one land use in one period. */
+export interface TripEntry {
+  in: string;
+  out: string;
+  /** Pass-by cars that turn in, and turn back out. Or a percent of the external trips. */
+  passBy: string;
+  /** Internal capture in percent. */
+  captureIn: string;
+  captureOut: string;
+}
+
+export interface LandUseEntry {
+  id: string;
+  name: string;
+  /** ITE land use code. */
+  code: string;
+  size: string;
+  unit: string;
+  openingYear: string;
+  /** Percent of the trips already on the road when traffic was counted. Asked only when it opened in the count year. */
+  alreadyCounted: string;
+  source: string;
+  /** By period id. */
+  trips: Record<string, TripEntry>;
+  /** What the trips were worked out from, when they came from the ITE file. */
+  ite: { code: string; size: string; unit: string } | null;
+}
+
+/** One route drawn by the engineer. */
+export interface RouteEntry {
+  id: string;
+  kind: 'in' | 'out';
+  /** Node numbers of the route network from start to end. */
+  nodes: number[];
+  share: string;
+}
+
+export interface DevelopmentEntry {
+  id: string;
+  name: string;
+  /** The site is only in Build. Other developments are in No Build too. */
+  kind: 'site' | 'other';
+  /** Whether internal capture and pass-by are already taken off the typed trips. */
+  net: boolean;
+  capture: boolean;
+  passByInput: 'trips' | 'percent';
+  landUses: LandUseEntry[];
+  /** Whether routes come from the percentages by road, or are drawn one by one. */
+  routing: 'percent' | 'routes';
+  /** Percent of the trips by the node where they enter the network. */
+  gateways: Record<string, string>;
+  /** Percent of the trips that never enter the network. */
+  outside: string;
+  /** Percent of the trips by the end node of each site driveway. */
+  driveways: Record<string, string>;
+  routes: RouteEntry[];
+  /** Percent of the pass-by cars by direction of travel, such as EB. */
+  passBy: Record<string, string>;
+}
+
+/** A turn that is blocked in Build. Its cars make a U-turn at another intersection instead. */
+export interface RestrictionEntry {
+  id: string;
+  node: string;
+  /** The movement id, "from>to". */
+  movement: string;
+  uturn: string;
+  /** The first future year, or empty for every year. */
+  year: string;
+}
+
 /** Everything the engineer entered. Results are always calculated again from it. */
 export interface Study {
   format: 'tia-study';
-  version: 1;
+  version: 3;
   name: string;
   periods: Period[];
   peakHour: 'common' | 'own';
@@ -64,9 +149,29 @@ export interface Study {
   truckSource: string;
   /** By slotKey: the counts as they were when the engineer checked them. */
   checked: Record<string, string>;
-  cutoff: number;
-  defaultTruckPercent: number;
+  /** As typed, in vehicles per hour. */
+  cutoff: string;
+  /** As typed. */
+  defaultTruckPercent: string;
   phfMethod: 'approach' | 'intersection';
+  /** The PHF and heavy vehicle settings as they were when the engineer confirmed them. */
+  settingsConfirmed: string;
+  /** As typed. Null takes the year of the count dates. */
+  countYear: string | null;
+  futureYears: FutureYear[];
+  /** The Synchro node whose counts stay as they are when volumes are balanced. Null is no balancing. */
+  heldNode: string | null;
+  /** Rounds future volumes up to the next 5. */
+  roundUp: boolean;
+  developments: DevelopmentEntry[];
+  /** The network that routes are drawn on. Null takes the one of the last future year. */
+  routeNetwork: string | null;
+  /** As typed, for intersections without a count. */
+  uncountedPhf: string;
+  uncountedTrucks: string;
+  restrictions: RestrictionEntry[];
+  /** By scenario and period: the file as it was when the engineer exported it. */
+  exported: Record<string, string>;
 }
 
 const period = (id: string, name: string, day: Day, start: string, end: string, used: boolean): Period => ({
@@ -75,7 +180,7 @@ const period = (id: string, name: string, day: Day, start: string, end: string, 
 
 export const newStudy = (): Study => ({
   format: 'tia-study',
-  version: 1,
+  version: 3,
   name: '',
   periods: [
     period('am', 'AM', 'Weekday', '7:00 AM', '9:00 AM', true),
@@ -95,9 +200,20 @@ export const newStudy = (): Study => ({
   truckPercents: {},
   truckSource: '',
   checked: {},
-  cutoff: 20,
-  defaultTruckPercent: 2,
+  cutoff: '20',
+  defaultTruckPercent: '2',
   phfMethod: 'approach',
+  settingsConfirmed: '',
+  countYear: null,
+  futureYears: [],
+  heldNode: null,
+  roundUp: false,
+  developments: [],
+  routeNetwork: null,
+  uncountedPhf: '0.92',
+  uncountedTrucks: '2',
+  restrictions: [],
+  exported: {},
 });
 
 /** One cell of a count file. The row is the row in the sheet, counted from 1. */
@@ -123,6 +239,27 @@ export const formatTime = (minutes: number): string => {
 
 export const saveStudy = (study: Study): string => JSON.stringify(study);
 
+/** What each version added. Studies saved before it open with these empty. */
+const ADDED = {
+  2: ['settingsConfirmed', 'countYear', 'futureYears', 'heldNode', 'roundUp'],
+  3: ['developments', 'routeNetwork', 'uncountedPhf', 'uncountedTrucks', 'restrictions', 'exported'],
+} as const;
+
+function upgrade(study: Record<string, unknown>): Record<string, unknown> {
+  if (study.version !== 1 && study.version !== 2) return study;
+  const blank = newStudy();
+  const added = study.version === 1 ? [...ADDED[2], ...ADDED[3]] : ADDED[3];
+  // Version 1 kept two settings as numbers.
+  const text = (value: unknown) => (typeof value === 'number' ? String(value) : value);
+  return {
+    ...Object.fromEntries(added.map((key) => [key, blank[key]])),
+    ...study,
+    cutoff: text(study.cutoff),
+    defaultTruckPercent: text(study.defaultTruckPercent),
+    version: 3,
+  };
+}
+
 /** Reads a saved study. Anything that is not a study of this version is refused, not repaired. */
 export function openStudy(text: string): Study {
   let data: unknown;
@@ -131,9 +268,9 @@ export function openStudy(text: string): Study {
   } catch {
     throw new Error('This is not a saved study');
   }
-  const study = data as Study;
-  if (study?.format !== 'tia-study') throw new Error('This is not a saved study');
-  if (study.version !== 1) throw new Error('This study was saved by another version of the tool');
+  if ((data as Study | null)?.format !== 'tia-study') throw new Error('This is not a saved study');
+  const study = upgrade(data as Record<string, unknown>) as unknown as Study;
+  if (study.version !== 3) throw new Error('This study was saved by another version of the tool');
   for (const [key, value] of Object.entries(newStudy())) {
     const found = (study as unknown as Record<string, unknown>)[key];
     const same = value === null

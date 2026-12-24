@@ -1,0 +1,198 @@
+[Network]
+Network Settings
+RECORDNAME,DATA
+UTDFVERSION,8
+Metric,0
+yellowTime,3.5
+allRedTime,1.0
+Walk,7.0
+DontWalk,11.0
+HV,0.02
+PHF,0.92
+DefWidth,12
+DefFlow,1900
+vehLength,25
+heavyvehlength,45
+criticalgap,4.5
+followuptime,2.5
+stopthresholdspeed,5.0
+criticalmergegap,3.7
+growth,1.00
+PedSpeed,3.5
+LostTimeAdjust,0.0
+ScenarioDate,12/22/2026
+ScenarioTime,8:00 am
+
+[Nodes]
+Node Data
+INTID,TYPE,X,Y,Z,DESCRIPTION,CBD,Inside Radius,Outside Radius,Roundabout Lanes,Circle Speed
+1,0,0,0,0,,,,,,
+2,0,1000,0,0,,,,,,
+3,3,500,0,0,,,,,,
+101,1,-1000,0,0,,,,,,
+102,1,2000,0,0,,,,,,
+103,1,0,800,0,,,,,,
+104,1,0,-800,0,,,,,,
+105,1,1000,800,0,,,,,,
+106,1,1000,-800,0,,,,,,
+107,1,500,-300,0,,,,,,
+
+[Links]
+Link Data
+RECORDNAME,INTID,NB,SB,EB,WB
+Up ID,1,104,103,101,3
+Lanes,1,1,1,2,2
+Name,1,1st Ave,1st Ave,Main St,Main St
+Distance,1,800,800,1000,500
+Speed,1,30,30,40,40
+Time,1,18.2,18.2,17.0,17.0
+Grade,1,0,0,0,0
+Median,1,12,12,12,12
+Up ID,2,106,105,3,102
+Lanes,2,1,1,2,2
+Name,2,2nd Ave,2nd Ave,Main St,Main St
+Distance,2,800,800,500,1000
+Speed,2,30,30,40,40
+Time,2,18.2,18.2,17.0,17.0
+Grade,2,0,0,0,0
+Median,2,12,12,12,12
+Up ID,3,107,,1,2
+Lanes,3,1,,2,2
+Name,3,Driveway,,Main St,Main St
+Distance,3,300,,500,500
+Speed,3,25,,40,40
+Up ID,101,,,,1
+Lanes,101,,,,2
+Name,101,,,,Main St
+Distance,101,,,,1000
+Speed,101,,,,40
+Time,101,,,,17.0
+Grade,101,,,,0
+Median,101,,,,12
+Up ID,102,,,2,
+Lanes,102,,,2,
+Name,102,,,Main St,
+Distance,102,,,1000,
+Speed,102,,,40,
+Time,102,,,17.0,
+Grade,102,,,0,
+Median,102,,,12,
+Up ID,103,1,,,
+Lanes,103,1,,,
+Name,103,1st Ave,,,
+Distance,103,800,,,
+Speed,103,30,,,
+Time,103,18.2,,,
+Grade,103,0,,,
+Median,103,12,,,
+Up ID,104,,1,,
+Lanes,104,,1,,
+Name,104,,1st Ave,,
+Distance,104,,800,,
+Speed,104,,30,,
+Time,104,,18.2,,
+Grade,104,,0,,
+Median,104,,12,,
+Up ID,105,2,,,
+Lanes,105,1,,,
+Name,105,2nd Ave,,,
+Distance,105,800,,,
+Speed,105,30,,,
+Time,105,18.2,,,
+Grade,105,0,,,
+Median,105,12,,,
+Up ID,106,,2,,
+Lanes,106,,1,,
+Name,106,,2nd Ave,,
+Distance,106,,800,,
+Speed,106,,30,,
+Time,106,,18.2,,
+Grade,106,,0,,
+Median,106,,12,,
+Up ID,107,,3,,
+Lanes,107,,1,,
+Name,107,,Driveway,,
+Distance,107,,300,,
+Speed,107,,25,,
+
+[Lanes]
+Lane Group Data
+RECORDNAME,INTID,NBL,NBT,NBR,SBL,SBT,SBR,EBL,EBT,EBR,WBL,WBT,WBR,PED,HOLD
+Up Node,1,104,104,104,103,103,103,101,101,101,3,3,3,,
+Dest Node,1,101,103,3,3,104,101,103,3,104,104,101,103,,
+Lanes,1,1,1,0,1,1,0,1,2,0,1,2,0,,
+Shared,1,0,2,,0,2,,0,2,,0,2,,,
+Width,1,12,12,12,12,12,12,12,12,12,12,12,12,,
+Storage,1,150,,,150,,,150,,,150,,,,
+Taper,1,25,,,25,,,25,,,25,,,,
+StLanes,1,1,,,1,,,1,,,1,,,,
+Speed,1,,30,,,30,,,40,,,40,,,
+Phase1,1,,8,,,4,,5,2,,1,6,,,
+PermPhase1,1,8,,,4,,,2,,,6,,,,
+IdealFlow,1,1900,1900,1900,1900,1900,1900,1900,1900,1900,1900,1900,1900,,
+Volume,1,80,200,60,80,200,60,80,700,60,80,700,60,,
+PHF,1,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,,
+Growth,1,100,100,100,100,100,100,100,100,100,100,100,100,,
+HeavyVehicles,1,2,2,2,2,2,2,2,2,2,2,2,2,,
+Up Node,2,106,106,106,105,105,105,3,3,3,102,102,102,,
+Dest Node,2,3,105,102,102,106,3,105,102,106,106,3,105,,
+Lanes,2,1,1,0,1,1,0,1,2,0,1,2,0,,
+Shared,2,0,2,,0,2,,0,2,,0,2,,,
+Width,2,12,12,12,12,12,12,12,12,12,12,12,12,,
+Storage,2,150,,,150,,,150,,,150,,,,
+Taper,2,25,,,25,,,25,,,25,,,,
+StLanes,2,1,,,1,,,1,,,1,,,,
+Speed,2,,30,,,30,,,40,,,40,,,
+Phase1,2,,8,,,4,,5,2,,1,6,,,
+PermPhase1,2,8,,,4,,,2,,,6,,,,
+IdealFlow,2,1900,1900,1900,1900,1900,1900,1900,1900,1900,1900,1900,1900,,
+Volume,2,80,200,60,80,200,60,80,700,60,80,700,60,,
+PHF,2,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,0.92,,
+Growth,2,100,100,100,100,100,100,100,100,100,100,100,100,,
+HeavyVehicles,2,2,2,2,2,2,2,2,2,2,2,2,2,,
+Up Node,3,107,,107,,,,,1,1,2,2,,,
+Dest Node,3,1,,2,,,,,2,107,107,1,,,
+Lanes,3,1,,1,,,,,2,0,1,2,,,
+Volume,3,0,,0,,,,,0,0,0,0,,,
+
+[Timeplans]
+Timing Plan Settings
+RECORDNAME,INTID,DATA
+Control Type,1,3
+Cycle Length,1,90.0
+Lock Timings,1,0
+Referenced To,1,0
+Reference Phase,1,206
+Offset,1,0.0
+Master,1,0
+Yield,1,0
+Node 0,1,1
+Node 1,1,0
+Control Type,2,3
+Cycle Length,2,90.0
+Lock Timings,2,0
+Referenced To,2,0
+Reference Phase,2,206
+Offset,2,0.0
+Master,2,0
+Yield,2,0
+Node 0,2,2
+Node 1,2,0
+
+[Phases]
+Phasing Data
+RECORDNAME,INTID,D1,D2,D3,D4,D5,D6,D7,D8
+BRP,1,111,112,211,212,121,122,221,222
+MinGreen,1,4,7,,7,4,7,,7
+MaxGreen,1,13,27,,35,13,27,,35
+VehExt,1,2,3,,3,2,3,,3
+Yellow,1,3.5,3.5,,3.5,3.5,3.5,,3.5
+AllRed,1,1.5,1.5,,1.5,1.5,1.5,,1.5
+Recall,1,0,3,,0,0,3,,0
+BRP,2,111,112,211,212,121,122,221,222
+MinGreen,2,4,7,,7,4,7,,7
+MaxGreen,2,13,27,,35,13,27,,35
+VehExt,2,2,3,,3,2,3,,3
+Yellow,2,3.5,3.5,,3.5,3.5,3.5,,3.5
+AllRed,2,1.5,1.5,,1.5,1.5,1.5,,1.5
+Recall,2,0,3,,0,0,3,,0

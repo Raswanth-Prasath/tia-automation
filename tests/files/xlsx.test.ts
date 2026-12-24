@@ -1,6 +1,6 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { COUNT_TEMPLATE } from '../../src/counts/template.ts';
+import { COUNT_TEMPLATE, fillCountTemplate } from '../../src/counts/template.ts';
 import { readXlsx, writeTemplateXlsx } from '../../src/files/xlsx.ts';
 
 const workbook = (sheet: string, extra: Record<string, string> = {}): Uint8Array =>
@@ -49,4 +49,9 @@ it('writes a blank template that reads back the same', () => {
   const bytes = writeTemplateXlsx(COUNT_TEMPLATE);
   expect(readXlsx(bytes)).toEqual(COUNT_TEMPLATE);
   expect(Object.keys(unzipSync(bytes))).toContain('xl/styles.xml');
+});
+
+it('writes the dates and times of a template filled in ahead', () => {
+  const filled = fillCountTemplate({ dates: ['2030-01-15'], periods: [{ start: 0, end: 1440 }], nodes: [1, 2] });
+  expect(readXlsx(writeTemplateXlsx(filled))).toEqual(filled);
 });

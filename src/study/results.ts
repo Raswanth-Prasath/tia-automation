@@ -19,7 +19,9 @@ import {
 import { encodeText } from '../synchro/encoding.ts';
 import { type Direction, type Network, readNetwork } from '../synchro/network.ts';
 import { readUtdf } from '../synchro/utdf.ts';
+import type { Movement } from '../model/movement.ts';
 import type { Sheet } from '../volumes/passByTable.ts';
+import { type Future, findFuture, readSettings } from './future.ts';
 import {
   cellKey,
   type Correction,
@@ -47,6 +49,8 @@ export interface FileResult {
   intids: number[];
   /** Counted columns that Synchro has under another name, or not at all. */
   names: NameToSet[];
+  /** Synchro nodes where a required name is not matched yet. */
+  waiting: Set<number>;
 }
 
 /** A counted approach or movement that the engineer has to match to the Synchro network. */
@@ -57,6 +61,8 @@ export interface NameToSet {
   vehicles: number;
   value: string | null;
   options: string[];
+  /** Nothing is calculated at the intersection until this is matched. */
+  required: boolean;
 }
 
 /** One intersection in one period. */
@@ -74,6 +80,8 @@ export interface Slot {
   peak: number | null;
   skipped: string[];
   volumes: Record<string, number> | null;
+  /** The movements that `volumes` has. */
+  movements: Movement[];
   factors: MovementFactors[] | null;
   trucksCounted: boolean;
   checked: boolean;
@@ -93,6 +101,7 @@ export interface Results {
   slots: Map<string, Slot>;
   setupErrors: string[];
   locations: string;
+  future: Future;
 }
 
 const networkCache = new WeakMap<NetworkFile, Network>();
@@ -209,21 +218,26 @@ function readFile(file: CountFile, study: Study, network: Network | null): FileR
   template.problems.unshift(...clashes);
   const vehicles = findSheet(file.sheets, 'Vehicles')?.rows ?? [];
   const column = vehicles[0]?.findIndex((h) => sameHeader(h, 'INTID')) ?? -1;
-  const intids = [...new Set(vehicles.slice(1).map((r) => r[column]).filter((v): v is number => typeof v === 'number'))];
+  // The template can have INTIDs filled in ahead that were never counted.
+  const intids = [...new Set(template.vehicles.map((r) => vehicles[r.row - 1]?.[column]).filter((v): v is number => typeof v === 'number'))];
   // Without a network the movements can't be named, so only the problems of the sheets themselves are shown.
   const matched = network
     ? matchTemplate(template, network, { trucksIncluded: file.trucksIncluded ?? true })
     : { counts: [], problems: template.problems, notes: [] };
   const names = network ? namesToSet(file, network, intids, column) : [];
   // Until the names are set, every turn there would be listed as missing or not in Synchro.
-  const waiting = new Set(names.filter((n) => n.value === null && n.vehicles > 0).map((n) => file.nodes[n.intid] ?? n.intid));
+  const waiting = new Set(names.filter((n) => n.value === null && n.required).map((n) => file.nodes[n.intid] ?? n.intid));
   const about = (message: string) => Number(/ at intersection (\d+)/.exec(message)?.[1] ?? NaN);
-  const problems = matched.problems.filter((p) => p.row !== null || !waiting.has(about(p.message)));
+  const own = new Set(template.problems);
+  const nodeOf = new Map(SHEETS.flatMap((sheet, i) =>
+    [template.vehicles, template.trucks, template.pedestrians][i]!.map((r) => [`${sheet} ${r.row}`, r.node] as const)));
+  const problems = matched.problems.filter((p) =>
+    own.has(p) || !waiting.has(p.row === null ? about(p.message) : nodeOf.get(`${p.sheet} ${p.row}`) ?? NaN));
   for (const node of waiting) {
-    const open = names.filter((n) => n.value === null && n.vehicles > 0 && (file.nodes[n.intid] ?? n.intid) === node).map((n) => n.column);
-    problems.push({ sheet: 'Vehicles', row: null, message: `${open.join(', ')} at intersection ${node} ${open.length === 1 ? 'is' : 'are'} not in Synchro. Match under Count locations` });
+    const open = names.filter((n) => n.value === null && n.required && (file.nodes[n.intid] ?? n.intid) === node).map((n) => n.column);
+    problems.push({ sheet: 'Vehicles', row: null, message: `${open.join(', ')} at intersection ${node} ${open.length === 1 ? 'has' : 'have'} no Synchro name yet. Match under Count locations` });
   }
-  return { file, template, ...matched, problems, hasTrucks: hasTrucks(template), intids, names };
+  return { file, template, ...matched, problems, hasTrucks: hasTrucks(template), intids, names, waiting };
 }
 
 /** Counted approaches and movements that the Synchro network has no such name for. */
@@ -255,20 +269,34 @@ function namesToSet(file: CountFile, network: Network, intids: number[], intidCo
       const options = taken(legs, counted.map(valueOf), own);
       // An approach nobody used needs a match only when Synchro has a road left for it.
       if (vehicles(column) === 0 && options.length === 0) return [];
-      return [{ intid, column, vehicles: vehicles(column), value: own ?? null, options }];
+      return [{ intid, column, vehicles: vehicles(column), value: own ?? null, options, required: vehicles(column) > 0 }];
     });
     const open = approaches.filter((a) => a.value === null).map((a) => a.column);
+    // Synchro can have two turns to one side, such as EBL and EBL2. Counts name only one, and the same name
+    // can be the other turn in Synchro, so every turn of that approach is matched by the engineer.
+    const double = (approach: string | undefined) => approach !== undefined && movements.some((m) => m.startsWith(approach) && m.endsWith('2'));
+    const turns = [...totals.keys()].filter((h) => {
+      const approach = h.slice(0, 2);
+      const ownNames = [...totals.keys()].some((x) => x.startsWith(approach) && x.endsWith('2'));
+      return !h.endsWith('U') && !open.includes(approach) && !ownNames && double(valueOf(approach));
+    });
+    const turnNames = turns.map((column): NameToSet => {
+      const approach = valueOf(column.slice(0, 2))!;
+      const own = file.names[`${intid}|${column}`];
+      const options = taken(movements.filter((m) => m.startsWith(approach) && !m.endsWith('U')), turns.map((h) => file.names[`${intid}|${h}`]), own);
+      return { intid, column, vehicles: totals.get(column)!, value: own ?? null, options, required: options.length > 0 };
+    });
     const singles = [...totals.keys()].filter((h) => {
-      if (totals.get(h) === 0 || h.endsWith('U') || open.includes(h.slice(0, 2))) return false;
+      if (turns.includes(h) || totals.get(h) === 0 || h.endsWith('U') || open.includes(h.slice(0, 2))) return false;
       const { [`${intid}|${h}`]: _, ...others } = file.names;
       return !movements.includes(synchroName({ ...file, names: others }, intid, h));
     });
     const singleNames = singles.map((column): NameToSet => {
       const own = file.names[`${intid}|${column}`];
       const used = headers.filter((h) => (totals.get(h) ?? 0) > 0 && h !== column).map((h) => synchroName(file, intid, h));
-      return { intid, column, vehicles: totals.get(column)!, value: own ?? null, options: taken(movements, used, own) };
+      return { intid, column, vehicles: totals.get(column)!, value: own ?? null, options: taken(movements, used, own), required: true };
     });
-    return [...approaches, ...singleNames];
+    return [...approaches, ...turnNames, ...singleNames];
   });
 }
 
@@ -322,7 +350,8 @@ export function calculate(study: Study): Results {
     addPeaks(study, network, period, inPeriod);
     for (const slot of inPeriod) slots.set(slotKey(slot.node, period.id), slot);
   }
-  return { networks, network, files, nodes, uncounted, periods, slots, setupErrors, locations };
+  const base = { networks, network, files, nodes, uncounted, periods, slots, setupErrors, locations };
+  return { ...base, future: findFuture(study, base) };
 }
 
 function findSlot(study: Study, files: FileResult[], node: number, period: Period): Slot {
@@ -347,6 +376,8 @@ function findSlot(study: Study, files: FileResult[], node: number, period: Perio
   else if (matches.length > 1) errors.push(`${date} is in ${matches.length} files: ${matches.map((m) => m.file.file.name).join(', ')}`);
   if (file && file.file.trucksIncluded === null) errors.push('Vehicles sheet not set, includes or excludes trucks (Setup)');
 
+  if (file?.waiting.has(node)) errors.push('Synchro names not matched (Setup, Count locations)');
+
   const rowsOf = (rows: TemplateRow[]) =>
     rows.filter((r) => r.node === node && r.date === date && inside(r.start)).sort((a, b) => a.start - b.start);
   const rows: Slot['rows'] = {
@@ -354,7 +385,9 @@ function findSlot(study: Study, files: FileResult[], node: number, period: Perio
     Trucks: file ? rowsOf(file.template.trucks) : [],
     Pedestrians: file ? rowsOf(file.template.pedestrians) : [],
   };
-  const trucksCounted = file?.template.trucks.some((r) => r.node === node && Object.values(r.values).some((v) => v !== null)) ?? false;
+  // Trucks can be counted in one period and not in another.
+  const trucksCounted = rows.Trucks.some((r) => Object.values(r.values).some((v) => v !== null));
+  if (file?.file.trucksIncluded === false && !trucksCounted) errors.push('No truck counts, and Vehicles excludes trucks, so the total is not known');
   const signature = JSON.stringify([
     date,
     file?.file.trucksIncluded,
@@ -363,7 +396,7 @@ function findSlot(study: Study, files: FileResult[], node: number, period: Perio
   ]);
   return {
     node, period, dates, date, file, rows, errors, trucksCounted, signature,
-    peak: null, skipped: [], volumes: null, factors: null,
+    peak: null, skipped: [], volumes: null, movements: [], factors: null,
     checked: study.checked[key] === signature,
   };
 }
@@ -417,17 +450,21 @@ function addPeaks(study: Study, network: Network | null, period: Period, slots: 
 
 function addVolumes(study: Study, network: Network | null, slot: Slot, count: IntersectionCount, start: number): void {
   const typed = study.truckPercents[slotKey(slot.node, slot.period.id)]?.trim() ?? '';
-  const percent = /^\d+(\.\d+)?$/.test(typed) && Number(typed) <= 100 ? Number(typed) : null;
-  if (!slot.trucksCounted && typed !== '' && percent === null) slot.errors.push('Heavy vehicles must be a percent from 0 to 100');
+  const percent = /^\d+$/.test(typed) && Number(typed) <= 100 ? Number(typed) : null;
+  if (!slot.trucksCounted && typed !== '' && percent === null) slot.errors.push('Heavy vehicle % must be a whole number from 0 to 100, as in Synchro');
   const entered = !slot.trucksCounted && percent !== null
     ? { enteredTruckPercent: Object.fromEntries(count.movements.map((m) => [m.id, percent])) }
     : {};
   try {
     slot.volumes = hourVolumes(count, start);
+    slot.movements = count.movements;
+    const settings = readSettings(study);
+    if (!settings) {
+      slot.errors.push('PHF and heavy vehicle settings missing (Growth and PHF)');
+      return;
+    }
     slot.factors = peakHourFactors(count, start, {
-      cutoff: study.cutoff,
-      defaultTruckPercent: study.defaultTruckPercent,
-      phfMethod: study.phfMethod,
+      ...settings,
       ...entered,
     });
   } catch (error) {
@@ -475,6 +512,11 @@ export function locate(results: Results, file: FileResult, problem: TemplateProb
 export function blankCells(file: FileResult, node: number, header: string): string[] {
   const cells = (sheet: SheetName, rows: TemplateRow[]) =>
     rows.filter((r) => r.node === node && r.values[header] === null)
-      .map((r) => cellKey(file.file.id, sheet, r.row, fileHeader(file.file, sheet, r.row, header)));
+      .flatMap((r) => {
+        const column = fileHeader(file.file, sheet, r.row, header);
+        // A column with this name can be matched to another movement, and its counts must stay.
+        const intid = file.intids.find((id) => (file.file.nodes[id] ?? id) === node);
+        return sameHeader(synchroName(file.file, intid, column), header) ? [cellKey(file.file.id, sheet, r.row, column)] : [];
+      });
   return [...cells('Vehicles', file.template.vehicles), ...(file.hasTrucks ? cells('Trucks', file.template.trucks) : [])];
 }

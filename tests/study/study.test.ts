@@ -19,10 +19,16 @@ describe('a saved study', () => {
     const s = study({ corrections: { 'c1|Vehicles|2|NBL': { value: '5', reason: 'Recount' } } });
     expect(openStudy(saveStudy(s))).toEqual(s);
   });
+  it('from version 1 opens with the new settings empty', () => {
+    const { settingsConfirmed, countYear, futureYears, heldNode, roundUp, developments, routeNetwork, uncountedPhf, uncountedTrucks, restrictions, exported, ...old } = study();
+    const opened = openStudy(JSON.stringify({ ...old, version: 1, cutoff: 25, defaultTruckPercent: 3 }));
+    expect(opened).toEqual(study({ cutoff: '25', defaultTruckPercent: '3' }));
+    expect(() => openStudy(JSON.stringify({ ...old, version: 1, cutoff: null }))).toThrow('cutoff');
+  });
   it('is refused when it is something else, another version or damaged', () => {
     expect(() => openStudy('a,b')).toThrow('not a saved study');
     expect(() => openStudy('{}')).toThrow('not a saved study');
-    expect(() => openStudy(JSON.stringify({ ...newStudy(), version: 2 }))).toThrow('another version');
+    expect(() => openStudy(JSON.stringify({ ...newStudy(), version: 4 }))).toThrow('another version');
     expect(() => openStudy(JSON.stringify({ ...newStudy(), periods: undefined }))).toThrow('periods');
   });
 });

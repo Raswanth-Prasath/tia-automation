@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blankCells, calculate, fileHeader, fileValue, locate, readable } from '../../src/study/results.ts';
-import { cellKey, type CountFile, type Study } from '../../src/study/study.ts';
-import { countFile, DATE, study } from './fixture.ts';
+import { cellKey, type CountFile, newStudy, type Study } from '../../src/study/study.ts';
+import { countFile, DATE, networkFile, study } from './fixture.ts';
 
 const slot = (s: Study, node = 1, period = 'am') => calculate(s).slots.get(`${node}|${period}`)!;
 const volume = (s: Study, name: string, node = 1) => {
@@ -105,11 +105,35 @@ describe('missing counts', () => {
     const typed = slot({ ...s, truckPercents: { '1|am': '3' } });
     expect(typed.errors).toEqual([]);
     expect(typed.factors!.every((f) => f.truckPercent === 3 && f.truckRule === 'entered')).toBe(true);
-    expect(slot({ ...s, truckPercents: { '1|am': '300' } }).errors[0]).toBe('Heavy vehicles must be a percent from 0 to 100');
+    for (const wrong of ['300', '2.5']) {
+      expect(slot({ ...s, truckPercents: { '1|am': wrong } }).errors[0]).toBe('Heavy vehicle % must be a whole number from 0 to 100, as in Synchro');
+    }
+    const excluded = study({ countFiles: [{ ...noTrucks, trucksIncluded: false }], truckPercents: { '1|am': '3' } });
+    expect(slot(excluded).errors).toEqual(['No truck counts, and Vehicles excludes trucks, so the total is not known']);
+  });
+
+  it('of trucks in one period only need a typed percent for the other', () => {
+    const file = countFile();
+    // Trucks are counted from 7:00 to 8:00 only.
+    const oneHour = { ...file, sheets: file.sheets.map((s) => (s.name === 'Trucks' ? { ...s, rows: s.rows.filter((r, i) => i === 0 || Number(r[1]) < 8 / 24) } : s)) };
+    const blank = newStudy();
+    const periods = blank.periods.map((p) => (p.id === 'am' ? { ...p, used: true, start: '7:00 AM', end: '8:00 AM' } : { ...p, used: p.id === 'pm', start: '8:00 AM', end: '9:00 AM' }));
+    const s = study({ countFiles: [oneHour], periods, truckPercents: { '1|pm': '4' } });
+    const { slots } = calculate(s);
+    expect(slots.get('1|am')!.trucksCounted).toBe(true);
+    expect(slots.get('1|pm')!.factors!.every((f) => f.truckPercent === 4)).toBe(true);
+    expect(slots.get('2|pm')!.errors).toEqual(['No truck counts. Enter heavy vehicle %']);
   });
 });
 
 describe('count locations and days', () => {
+  it('leave out intersections of the template that were not counted', () => {
+    const file = countFile();
+    const sheets = file.sheets.map((s) => ({ ...s, rows: s.rows.map((r) => (r[2] === 2 ? r.map((v, i) => (i < 3 ? v : null)) : r)) }));
+    const { files, nodes, uncounted } = calculate(study({ countFiles: [{ ...file, sheets }] }));
+    expect([files[0]!.intids, nodes, uncounted, files[0]!.problems]).toEqual([[1], [1], [2], []]);
+  });
+
   it('match an INTID to another node when the engineer says so', () => {
     const file = countFile();
     const renamed = { ...file, sheets: file.sheets.map((s) => ({ ...s, rows: s.rows.map((r) => (r[2] === 1 ? r.map((v, i) => (i === 2 ? 77 : v)) : r)) })) };
@@ -200,7 +224,7 @@ describe('approaches with another name in Synchro', () => {
       [1, 'NE', null, ['NB', 'SB']],
       [1, 'SW', null, ['NB', 'SB']],
     ]);
-    expect(files[0]!.problems.map((p) => p.message)).toContain('NE, SW at intersection 1 are not in Synchro. Match under Count locations');
+    expect(files[0]!.problems.map((p) => p.message)).toEqual(['NE, SW at intersection 1 have no Synchro name yet. Match under Count locations']);
     expect(slots.get('1|am')!.volumes).toBeNull();
   });
 
@@ -236,6 +260,41 @@ describe('approaches with another name in Synchro', () => {
   it('report two columns for one movement', () => {
     const file = countFile({ names: { '1|SB': 'NB' } });
     expect(calculate(study({ countFiles: [file] })).files[0]!.problems[0]!.message).toBe('NBL has counts in two columns');
+  });
+});
+
+describe('an approach with two left turns in Synchro', () => {
+  // Node 1 of the grid with its NBL called NBL2 and its NBT called NBL, as where the road ahead bends left.
+  const network = () => {
+    const file = networkFile();
+    const lines = file.text.split('\r\n');
+    const header = lines.findIndex((l) => l.startsWith('RECORDNAME,INTID,NBL'));
+    lines[header] = lines[header]!.replace('NBL,NBT', 'NBL2,NBL');
+    return { ...file, text: lines.join('\r\n') };
+  };
+  const ask = { networks: [network()] };
+
+  it('is not matched by name alone', () => {
+    const { files, slots } = calculate(study({ ...ask, countFiles: [countFile()] }));
+    expect(files[0]!.names.filter((n) => n.intid === 1).map((n) => [n.column, n.value, n.options, n.required])).toEqual([
+      ['NBL', null, ['NBL2', 'NBL', 'NBR'], true],
+      ['NBT', null, ['NBL2', 'NBL', 'NBR'], true],
+      ['NBR', null, ['NBL2', 'NBL', 'NBR'], true],
+    ]);
+    expect(slots.get('1|am')!.volumes).toBeNull();
+    expect(slots.get('1|am')!.errors).toContain('Synchro names not matched (Setup, Count locations)');
+  });
+
+  it('gives each count to the movement the engineer picked', () => {
+    const names = Object.fromEntries([1, 2].flatMap((n) => [[`${n}|NBL`, 'NBL2'], [`${n}|NBT`, 'NBL'], [`${n}|NBR`, 'NBR']]));
+    const s = study({ ...ask, countFiles: [countFile({ names })] });
+    expect(calculate(s).files[0]!.problems).toEqual([]);
+    expect(slot(s).volumes).toEqual(slot(study()).volumes);
+  });
+
+  it('never offers to clear counts that belong to another movement', () => {
+    const file = calculate(study({ ...ask, countFiles: [countFile({ names: { '1|NBL': 'NBL2' } })] })).files[0]!;
+    expect(blankCells(file, 1, 'NBL')).toEqual([]);
   });
 });
 
