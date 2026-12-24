@@ -103,7 +103,7 @@ describe('readTripTable', () => {
     const { dataSets, problems } = readTripTable([{ name: 'Data', rows }]);
     expect(dataSets).toHaveLength(1);
     expect(problems).toHaveLength(5);
-    expect(problems[0]).toContain('row 3: the same data set is listed twice');
+    expect(problems[0]).toContain('row 3 (901 - Made-up use 901, Weekday AM): the same data set is listed twice');
     expect(readTripTable([]).problems).toEqual(['No trip generation data was found']);
   });
 });

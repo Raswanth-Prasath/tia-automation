@@ -12,8 +12,12 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/sql.js": "^1.16.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "sql.js": "^1.17.0"
   }
 }
