@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Issue } from '../study/scenarios.ts';
 
 export const Tick = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -44,6 +45,17 @@ export function Segments<T extends string>({ label, options, value, onPick }: {
 export const Chip = ({ good, children }: { good: boolean; children: ReactNode }) => (
   <span className={good ? 'chip good' : 'chip'}>{children}</span>
 );
+
+/** Errors with a way to each one. The same text shows once. */
+export function Issues({ issues, go }: { issues: Issue[]; go: (issue: Issue) => void }) {
+  const list = [...new Map(issues.map((i) => [i.text, i])).values()];
+  return (
+    <ul className="problems">
+      {list.slice(0, 30).map((i) => <li key={i.text}><span className="grow">{i.text}</span><button type="button" className="link" onClick={() => go(i)}>Go to</button></li>)}
+      {list.length > 30 && <li>{list.length - 30} more</li>}
+    </ul>
+  );
+}
 
 /** Gives a file to the browser to save. */
 export function download(name: string, content: BlobPart, type: string): void {
