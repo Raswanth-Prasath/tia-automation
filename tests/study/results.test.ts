@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankCells, calculate, fileHeader, fileValue, locate, readable } from '../../src/study/results.ts';
-import { cellKey, type CountFile, type Study } from '../../src/study/study.ts';
+import { cellKey, type CountFile, newStudy, type Study } from '../../src/study/study.ts';
 import { countFile, DATE, networkFile, study } from './fixture.ts';
 
 const slot = (s: Study, node = 1, period = 'am') => calculate(s).slots.get(`${node}|${period}`)!;
@@ -105,7 +105,24 @@ describe('missing counts', () => {
     const typed = slot({ ...s, truckPercents: { '1|am': '3' } });
     expect(typed.errors).toEqual([]);
     expect(typed.factors!.every((f) => f.truckPercent === 3 && f.truckRule === 'entered')).toBe(true);
-    expect(slot({ ...s, truckPercents: { '1|am': '300' } }).errors[0]).toBe('Heavy vehicles must be a percent from 0 to 100');
+    for (const wrong of ['300', '2.5']) {
+      expect(slot({ ...s, truckPercents: { '1|am': wrong } }).errors[0]).toBe('Heavy vehicle % must be a whole number from 0 to 100, as in Synchro');
+    }
+    const excluded = study({ countFiles: [{ ...noTrucks, trucksIncluded: false }], truckPercents: { '1|am': '3' } });
+    expect(slot(excluded).errors).toEqual(['No truck counts, and Vehicles excludes trucks, so the total is not known']);
+  });
+
+  it('of trucks in one period only need a typed percent for the other', () => {
+    const file = countFile();
+    // Trucks are counted from 7:00 to 8:00 only.
+    const oneHour = { ...file, sheets: file.sheets.map((s) => (s.name === 'Trucks' ? { ...s, rows: s.rows.filter((r, i) => i === 0 || Number(r[1]) < 8 / 24) } : s)) };
+    const blank = newStudy();
+    const periods = blank.periods.map((p) => (p.id === 'am' ? { ...p, used: true, start: '7:00 AM', end: '8:00 AM' } : { ...p, used: p.id === 'pm', start: '8:00 AM', end: '9:00 AM' }));
+    const s = study({ countFiles: [oneHour], periods, truckPercents: { '1|pm': '4' } });
+    const { slots } = calculate(s);
+    expect(slots.get('1|am')!.trucksCounted).toBe(true);
+    expect(slots.get('1|pm')!.factors!.every((f) => f.truckPercent === 4)).toBe(true);
+    expect(slots.get('2|pm')!.errors).toEqual(['No truck counts. Enter heavy vehicle %']);
   });
 });
 

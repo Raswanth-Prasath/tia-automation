@@ -54,13 +54,16 @@ export interface Future {
 /** A difference is shown for a check when it is over both limits. */
 export const GAP_LIMIT = { percent: 10, vehicles: 50 } as const;
 
-const number = (text: string): number | null => (/^\s*-?(\d+(\.\d*)?|\.\d+)\s*$/.test(text) ? Number(text) : null);
-const yearOf = (text: string): number | null => (/^\s*[12]\d{3}\s*$/.test(text) ? Number(text) : null);
+export const number = (text: string): number | null => (/^\s*-?(\d+(\.\d*)?|\.\d+)\s*$/.test(text) ? Number(text) : null);
+export const yearOf = (text: string): number | null => (/^\s*[12]\d{3}\s*$/.test(text) ? Number(text) : null);
 
 /** The settings for PHF and heavy vehicles, or null when one can't be read. */
+/** Synchro takes heavy vehicles as a whole percent. */
+export const isWholePercent = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= 100;
+
 export function readSettings(study: Study) {
   const [cutoff, defaultTruckPercent] = [number(study.cutoff), number(study.defaultTruckPercent)];
-  if (cutoff === null || cutoff < 0 || defaultTruckPercent === null || defaultTruckPercent < 0 || defaultTruckPercent > 100) return null;
+  if (cutoff === null || cutoff < 0 || defaultTruckPercent === null || !isWholePercent(defaultTruckPercent)) return null;
   return { cutoff, defaultTruckPercent, phfMethod: study.phfMethod };
 }
 
@@ -127,7 +130,7 @@ export function findFuture(study: Study, results: Omit<Results, 'future'>): Futu
     if (!years.find((y) => y.year === late)!.confirmed) errors.push(`${late}: growth is lower than ${early}`);
   }
 
-  if (readSettings(study) === null) errors.push('PHF and heavy vehicle settings: enter vph of 0 or more and a percent from 0 to 100');
+  if (readSettings(study) === null) errors.push('PHF and heavy vehicle settings: enter vph of 0 or more and a whole percent from 0 to 100');
   else if (!settingsConfirmed) errors.push('PHF and heavy vehicle settings not confirmed');
 
   const future = years.flatMap((y) => (y.year === null ? [] : [y.year])).sort((a, b) => a - b);
@@ -184,10 +187,10 @@ function findYear(
   const errors: string[] = [];
   const typed = yearOf(entry.year);
   const twice = typed !== null && study.futureYears.some((y) => y !== entry && yearOf(y.year) === typed);
-  const year = typed !== null && !twice && countYear !== null && typed > countYear ? typed : null;
+  const year = typed !== null && !twice && countYear !== null && typed >= countYear ? typed : null;
   if (typed === null) errors.push('year missing');
   else if (twice) errors.push('year entered twice');
-  else if (countYear !== null && typed <= countYear) errors.push(`year must be after ${countYear}`);
+  else if (countYear !== null && typed < countYear) errors.push(`year must not be before ${countYear}`);
 
   const percent = number(entry.rate);
   if (percent === null) errors.push('growth rate missing');

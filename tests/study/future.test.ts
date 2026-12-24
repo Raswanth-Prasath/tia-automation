@@ -41,7 +41,7 @@ describe('growth to a future year', () => {
 
   it.each([
     [{ year: '' }, 'year missing'],
-    [{ year: '2030' }, 'year must be after 2030'],
+    [{ year: '2029' }, 'year must not be before 2030'],
     [{ rate: '' }, 'growth rate missing'],
     [{ rate: '2%' }, 'growth rate missing'],
     [{ rate: '150' }, 'growth rate must be under 100%'],

@@ -385,7 +385,9 @@ function findSlot(study: Study, files: FileResult[], node: number, period: Perio
     Trucks: file ? rowsOf(file.template.trucks) : [],
     Pedestrians: file ? rowsOf(file.template.pedestrians) : [],
   };
-  const trucksCounted = file?.template.trucks.some((r) => r.node === node && Object.values(r.values).some((v) => v !== null)) ?? false;
+  // Trucks can be counted in one period and not in another.
+  const trucksCounted = rows.Trucks.some((r) => Object.values(r.values).some((v) => v !== null));
+  if (file?.file.trucksIncluded === false && !trucksCounted) errors.push('No truck counts, and Vehicles excludes trucks, so the total is not known');
   const signature = JSON.stringify([
     date,
     file?.file.trucksIncluded,
@@ -448,8 +450,8 @@ function addPeaks(study: Study, network: Network | null, period: Period, slots: 
 
 function addVolumes(study: Study, network: Network | null, slot: Slot, count: IntersectionCount, start: number): void {
   const typed = study.truckPercents[slotKey(slot.node, slot.period.id)]?.trim() ?? '';
-  const percent = /^\d+(\.\d+)?$/.test(typed) && Number(typed) <= 100 ? Number(typed) : null;
-  if (!slot.trucksCounted && typed !== '' && percent === null) slot.errors.push('Heavy vehicles must be a percent from 0 to 100');
+  const percent = /^\d+$/.test(typed) && Number(typed) <= 100 ? Number(typed) : null;
+  if (!slot.trucksCounted && typed !== '' && percent === null) slot.errors.push('Heavy vehicle % must be a whole number from 0 to 100, as in Synchro');
   const entered = !slot.trucksCounted && percent !== null
     ? { enteredTruckPercent: Object.fromEntries(count.movements.map((m) => [m.id, percent])) }
     : {};
