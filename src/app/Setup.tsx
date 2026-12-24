@@ -1,7 +1,7 @@
 import { type DragEvent, useRef, useState } from 'react';
-import { COUNT_TEMPLATE, type TemplateProblem } from '../counts/template.ts';
+import { fillCountTemplate, type TemplateProblem } from '../counts/template.ts';
 import { readXlsx, writeTemplateXlsx } from '../files/xlsx.ts';
-import { blankCells, type FileResult, locate, networkOf, nodeName, readable, type Results } from '../study/results.ts';
+import { blankCells, type FileResult, locate, networkOf, nodeName, periodWindow, readable, type Results } from '../study/results.ts';
 import type { CountFile, NetworkFile, Study } from '../study/study.ts';
 import { formatTime, slotKey } from '../study/study.ts';
 import { decodeBytes } from '../synchro/encoding.ts';
@@ -137,13 +137,7 @@ export function Setup({ study, results, edit, say, go }: Props) {
         </div>
 
         <h2>Files</h2>
-        <section className="card pad row middle">
-          <div className="grow">
-            <h3>Count template</h3>
-            <span className="muted">Excel. All intersections and periods in one file.</span>
-          </div>
-          <button type="button" className="outline" onClick={() => download('Traffic count template.xlsx', writeTemplateXlsx(COUNT_TEMPLATE) as BlobPart, XLSX)}>Download template</button>
-        </section>
+        <Template results={results} say={say} />
         <button type="button" className={over ? 'drop over' : 'drop'} onClick={() => input.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
           Drop the count template (.xlsx) and Synchro networks (.csv) here, or <u>browse</u>
@@ -215,6 +209,46 @@ export function Setup({ study, results, edit, say, go }: Props) {
         )}
       </div>
     </main>
+  );
+}
+
+/** The count template with its dates, times and INTIDs filled in. */
+function Template({ results, say }: { results: Results; say: Props['say'] }) {
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  });
+  const [hours, setHours] = useState<'day' | 'periods'>('day');
+  const nodes = [...new Set(results.network?.movements.map((m) => m.node))].sort((a, b) => a - b);
+  const save = () => {
+    const windows = results.periods.map(periodWindow);
+    const wrong = hours === 'periods' && windows.find((w) => typeof w === 'string');
+    if (date === '') return say('Enter a count date');
+    if (typeof wrong === 'string') return say(wrong);
+    const periods = hours === 'day' ? [{ start: 0, end: 1440 }] : windows.filter((w) => typeof w !== 'string');
+    if (periods.length === 0) return say('No peak period selected');
+    try {
+      download('Traffic count template.xlsx', writeTemplateXlsx(fillCountTemplate({ dates: [date], periods, nodes })) as BlobPart, XLSX);
+      say('');
+    } catch (error) {
+      say((error as Error).message);
+    }
+  };
+  return (
+    <section className="card pad stack">
+      <h3>Count template</h3>
+      <div className="row">
+        <Field label="Count date" width={180}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Times, every 15 minutes" width={260}>
+          <select value={hours} onChange={(e) => setHours(e.target.value as typeof hours)}>
+            <option value="day">24 hours</option>
+            <option value="periods">Peak periods above</option>
+          </select>
+        </Field>
+        <button type="button" className="outline" onClick={save}>Download template</button>
+      </div>
+      <span className="muted">{nodes.length === 0 ? 'INTID is blank. Add the Synchro network first to fill it in' : `INTID: ${nodes.join(', ')}`}. Leave rows blank where nothing was counted</span>
+    </section>
   );
 }
 

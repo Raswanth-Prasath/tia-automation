@@ -110,6 +110,13 @@ describe('missing counts', () => {
 });
 
 describe('count locations and days', () => {
+  it('leave out intersections of the template that were not counted', () => {
+    const file = countFile();
+    const sheets = file.sheets.map((s) => ({ ...s, rows: s.rows.map((r) => (r[2] === 2 ? r.map((v, i) => (i < 3 ? v : null)) : r)) }));
+    const { files, nodes, uncounted } = calculate(study({ countFiles: [{ ...file, sheets }] }));
+    expect([files[0]!.intids, nodes, uncounted, files[0]!.problems]).toEqual([[1], [1], [2], []]);
+  });
+
   it('match an INTID to another node when the engineer says so', () => {
     const file = countFile();
     const renamed = { ...file, sheets: file.sheets.map((s) => ({ ...s, rows: s.rows.map((r) => (r[2] === 1 ? r.map((v, i) => (i === 2 ? 77 : v)) : r)) })) };

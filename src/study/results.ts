@@ -218,7 +218,8 @@ function readFile(file: CountFile, study: Study, network: Network | null): FileR
   template.problems.unshift(...clashes);
   const vehicles = findSheet(file.sheets, 'Vehicles')?.rows ?? [];
   const column = vehicles[0]?.findIndex((h) => sameHeader(h, 'INTID')) ?? -1;
-  const intids = [...new Set(vehicles.slice(1).map((r) => r[column]).filter((v): v is number => typeof v === 'number'))];
+  // The template can have INTIDs filled in ahead that were never counted.
+  const intids = [...new Set(template.vehicles.map((r) => vehicles[r.row - 1]?.[column]).filter((v): v is number => typeof v === 'number'))];
   // Without a network the movements can't be named, so only the problems of the sheets themselves are shown.
   const matched = network
     ? matchTemplate(template, network, { trucksIncluded: file.trucksIncluded ?? true })

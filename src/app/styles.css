@@ -8,7 +8,7 @@ strong { font-weight: 600; }
 button { min-height: 44px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; }
 button:disabled { background: #eceff2; color: var(--line); cursor: default; }
 :focus-visible { outline: 3px solid #7aa7e8; outline-offset: 1px; }
-input[type='text'], select { width: 100%; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; font-weight: 400; }
+input[type='text'], input[type='date'], select { width: 100%; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 4px; background: #fff; font-weight: 400; }
 input:disabled { background: #eceff2; }
 input[type='checkbox'], input[type='radio'] { width: 20px; height: 20px; margin: 0; flex: none; }
 select.auto { width: auto; max-width: 100%; }
@@ -31,7 +31,7 @@ aside { flex: 1 1 320px; max-width: 420px; min-width: 0; border-left: 1.5px soli
 .check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .pair { display: flex; justify-content: space-between; gap: 12px; }
 .primary { min-height: 48px; border: 0; padding: 0 18px; background: var(--blue); color: #fff; font-weight: 500; }
-.outline { align-self: flex-start; border-color: var(--blue); color: var(--blue); font-weight: 500; }
+.outline { border-color: var(--blue); color: var(--blue); font-weight: 500; }
 .link { border: 0; background: none; color: var(--blue); text-decoration: underline; padding: 0 6px; }
 .icon { width: 44px; padding: 0; border: 0; background: none; }
 .state { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: var(--yellow); color: #5c3800; font-weight: 600; }
