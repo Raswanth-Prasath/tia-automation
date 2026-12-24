@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { calculate } from '../study/results.ts';
 import { openStudy, saveStudy } from '../study/study.ts';
 import { Counts, type Place } from './Counts.tsx';
+import { Growth } from './Growth.tsx';
 import { download, Tick } from './parts.tsx';
 import { Setup } from './Setup.tsx';
 import { useStudy } from './useStudy.ts';
 
 const STEPS = ['Setup', 'Counts', 'Growth and PHF', 'Trip generation', 'Trip distribution', 'Volumes', 'Export'];
-const BUILT = 2;
+const BUILT = 3;
 
 export function App() {
   const { study, results, edit, undo, redo, open, markSaved, canUndo, unsaved } = useStudy();
@@ -62,8 +63,8 @@ export function App() {
   };
 
   const slots = [...results.slots.values()];
-  const toDo = [results.setupErrors.length + results.files.reduce((n, f) => n + f.problems.length, 0), slots.filter((s) => s.errors.length > 0 || !s.checked).length];
-  const started = [results.files.length > 0 || results.network !== null, slots.length > 0];
+  const toDo = [results.setupErrors.length + results.files.reduce((n, f) => n + f.problems.length, 0), slots.filter((s) => s.errors.length > 0 || !s.checked).length, results.future.errors.length];
+  const started = [results.files.length > 0 || results.network !== null, slots.length > 0, slots.length > 0 || study.futureYears.length > 0];
 
   return (
     <div className="app">
@@ -78,7 +79,9 @@ export function App() {
       </header>
       {step === 1
         ? <Setup study={study} results={results} edit={edit} say={setMessage} go={go} />
-        : <Counts study={study} results={results} edit={edit} place={place} setPlace={setPlace} say={setMessage} />}
+        : step === 2
+          ? <Counts study={study} results={results} edit={edit} place={place} setPlace={setPlace} say={setMessage} />
+          : <Growth study={study} results={results} edit={edit} />}
       <div className="tabs">
         <div role="status">{message}</div>
         <nav aria-label="Study steps">

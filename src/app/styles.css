@@ -40,7 +40,18 @@ aside { flex: 1 1 320px; max-width: 420px; min-width: 0; border-left: 1.5px soli
 .chip.good { background: var(--pale); color: var(--deep); }
 .notice { background: var(--soft); padding: 12px; border-radius: 4px; }
 .card { border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; }
-.card.pad { padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1 1 320px; }
+.card.pad { padding: 14px; }
+.nowrap { white-space: nowrap; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.year > .row { padding: 10px 14px; } .year > .row:first-child { background: #eceff2; padding-right: 0; }
+.year .yearbox { width: 92px; font-size: 18px; font-weight: 600; }
+.year > p { margin: 0; padding: 0 14px 14px; } .year > .notes { margin: 0 14px 14px; }
+.lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 0; border-bottom: 1px solid var(--light); }
+.lines > div:first-child { border-top: 1px solid var(--light); }
+.lines input { width: 64px; text-align: right; } .lines select { width: auto; }
+.list { margin: 0; padding: 0; list-style: none; } .list li { padding: 9px 0; border-bottom: 1px solid var(--light); }
+td.num, th.num { text-align: right; }
+.dashed { border-style: dashed; }
 .drop { border-style: dashed; padding: 20px; } .drop.over { background: var(--pale); }
 .drop u { color: var(--blue); }
 

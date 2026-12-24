@@ -33,7 +33,7 @@ async function readUpload(file: File): Promise<{ count: CountFile } | { network:
     if (networkOf(network).nodes.length === 0) throw new Error('No [Nodes] section. Save a combined UTDF CSV from Synchro');
     return { network };
   }
-  if (/\.xls$/i.test(file.name)) throw new Error('.xls files can’t be read yet. Copy the counts into the count template');
+  if (/\.xls$/i.test(file.name)) throw new Error('Not a count template. Copy the counts into the template (.xlsx)');
   throw new Error('Not a count template (.xlsx) or a Synchro network (.csv)');
 }
 
@@ -86,6 +86,7 @@ export function Setup({ study, results, edit, say, go }: Props) {
       ...s,
       networks: s.networks.filter((f) => f.id !== id),
       existingNetwork: s.existingNetwork === id ? null : s.existingNetwork,
+      futureYears: s.futureYears.map((y) => (y.network === id ? { ...y, network: null } : y)),
     }));
   const setFile = (id: string, change: Partial<CountFile>) =>
     edit((s) => ({ ...s, countFiles: s.countFiles.map((f) => (f.id === id ? { ...f, ...change } : f)) }));
@@ -136,17 +137,13 @@ export function Setup({ study, results, edit, say, go }: Props) {
         </div>
 
         <h2>Files</h2>
-        <div className="row stretch">
-          <section className="card pad grow">
+        <section className="card pad row middle">
+          <div className="grow">
             <h3>Count template</h3>
             <span className="muted">Excel. All intersections and periods in one file.</span>
-            <button type="button" className="outline" onClick={() => download('Traffic count template.xlsx', writeTemplateXlsx(COUNT_TEMPLATE) as BlobPart, XLSX)}>Download template</button>
-          </section>
-          <section className="card pad grow">
-            <h3>Vendor count file</h3>
-            <span className="muted">Not available yet. Copy the counts into the template.</span>
-          </section>
-        </div>
+          </div>
+          <button type="button" className="outline" onClick={() => download('Traffic count template.xlsx', writeTemplateXlsx(COUNT_TEMPLATE) as BlobPart, XLSX)}>Download template</button>
+        </section>
         <button type="button" className={over ? 'drop over' : 'drop'} onClick={() => input.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
           Drop the count template (.xlsx) and Synchro networks (.csv) here, or <u>browse</u>
@@ -177,7 +174,7 @@ export function Setup({ study, results, edit, say, go }: Props) {
                 const nodes = [...new Set(network.movements.map((m) => m.node))].sort((a, b) => a - b);
                 return (
                   <FileRow key={f.id} id={f.id} name={f.name} open={openFile === f.id} toggle={setOpenFile}
-                    about={f.id === study.existingNetwork ? 'Existing' : 'Not assigned'} errors={network.problems.length} remove={() => removeNetwork(f.id)}>
+                    about={[...(f.id === study.existingNetwork ? ['Existing'] : []), ...study.futureYears.filter((y) => y.network === f.id && y.year.trim() !== '').map((y) => y.year.trim())].join(', ') || 'Not assigned'} errors={network.problems.length} remove={() => removeNetwork(f.id)}>
                     <label className="check">
                       <input type="radio" name="existing" checked={f.id === study.existingNetwork} onChange={() => set({ existingNetwork: f.id })} />
                       Use for Existing
@@ -350,25 +347,33 @@ function Locations({ results, setFile }: { results: Results; setFile: (id: strin
   );
 }
 
-/** Counted approaches and movements that have another name in Synchro, as at a skewed intersection. */
+/** Where a movement goes, such as "EBL2 to Main St (12)", because two turns to one side have similar names. */
+function towards(results: Results, node: number, name: string): string {
+  const to = results.network?.movements.find((m) => m.node === node && m.name === name)?.to;
+  if (to === undefined) return name;
+  const street = results.network?.legs.find((l) => l.node === node && l.neighbor === to)?.street.trim();
+  return `${name} to ${street ? `${street} (${to})` : `node ${to}`}`;
+}
+
+/** Counted approaches and movements that the engineer matches to Synchro, as at a skewed intersection. */
 function Names({ results, setFile }: { results: Results; setFile: (id: string, change: Partial<CountFile>) => void }) {
   if (results.files.every((f) => f.names.length === 0)) return null;
   return (
     <>
-      <h3>Approaches with another name in Synchro</h3>
+      <h3>Match to Synchro names</h3>
       <div className="scroll">
         <table>
           <thead><tr><th>Count file</th><th>INTID</th><th>Counted as</th><th>Vehicles</th><th>In Synchro</th></tr></thead>
           <tbody>
             {results.files.flatMap(({ file, names }) =>
-              names.map(({ intid, column, vehicles, value, options }) => (
+              names.map(({ intid, column, vehicles, value, options, required }) => (
                 <tr key={`${file.id} ${intid} ${column}`}>
                   <th scope="row">{file.name}</th>
                   <td>{intid}</td>
                   <td>{column}</td>
                   <td>{vehicles.toLocaleString('en-US')}</td>
                   <td>
-                    <select aria-label={`Synchro name for ${column} at INTID ${intid}`} className={value === null && vehicles > 0 ? 'missing' : ''} value={value ?? ''}
+                    <select aria-label={`Synchro name for ${column} at INTID ${intid}`} className={value === null && required ? 'missing' : ''} value={value ?? ''}
                       onChange={(e) => {
                         const key = `${intid}|${column}`;
                         // Another approach has other turns, so what was set for single turns no longer holds.
@@ -376,7 +381,7 @@ function Names({ results, setFile }: { results: Results; setFile: (id: string, c
                         setFile(file.id, { names: e.target.value === '' ? others : { ...others, [key]: e.target.value } });
                       }}>
                       <option value="">Select</option>
-                      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+                      {options.map((o) => <option key={o} value={o}>{towards(results, file.nodes[intid] ?? intid, o)}</option>)}
                     </select>
                   </td>
                 </tr>

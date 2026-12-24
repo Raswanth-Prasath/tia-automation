@@ -1,4 +1,5 @@
 import type { TextEncodingName } from '../synchro/encoding.ts';
+import type { Growth } from '../volumes/growth.ts';
 import type { Sheet } from '../volumes/passByTable.ts';
 
 export type Day = 'Weekday' | 'Saturday' | 'Sunday';
@@ -42,10 +43,23 @@ export interface Correction {
   reason: string;
 }
 
+export interface FutureYear {
+  id: string;
+  /** As typed, such as 2030. */
+  year: string;
+  /** As typed, in percent a year. */
+  rate: string;
+  method: Growth['method'];
+  source: string;
+  network: string | null;
+  /** The year and rate as they were when the engineer confirmed them. */
+  confirmed: string;
+}
+
 /** Everything the engineer entered. Results are always calculated again from it. */
 export interface Study {
   format: 'tia-study';
-  version: 1;
+  version: 2;
   name: string;
   periods: Period[];
   peakHour: 'common' | 'own';
@@ -64,9 +78,20 @@ export interface Study {
   truckSource: string;
   /** By slotKey: the counts as they were when the engineer checked them. */
   checked: Record<string, string>;
-  cutoff: number;
-  defaultTruckPercent: number;
+  /** As typed, in vehicles per hour. */
+  cutoff: string;
+  /** As typed. */
+  defaultTruckPercent: string;
   phfMethod: 'approach' | 'intersection';
+  /** The PHF and heavy vehicle settings as they were when the engineer confirmed them. */
+  settingsConfirmed: string;
+  /** As typed. Null takes the year of the count dates. */
+  countYear: string | null;
+  futureYears: FutureYear[];
+  /** The Synchro node whose counts stay as they are when volumes are balanced. Null is no balancing. */
+  heldNode: string | null;
+  /** Rounds future volumes up to the next 5. */
+  roundUp: boolean;
 }
 
 const period = (id: string, name: string, day: Day, start: string, end: string, used: boolean): Period => ({
@@ -75,7 +100,7 @@ const period = (id: string, name: string, day: Day, start: string, end: string, 
 
 export const newStudy = (): Study => ({
   format: 'tia-study',
-  version: 1,
+  version: 2,
   name: '',
   periods: [
     period('am', 'AM', 'Weekday', '7:00 AM', '9:00 AM', true),
@@ -95,9 +120,14 @@ export const newStudy = (): Study => ({
   truckPercents: {},
   truckSource: '',
   checked: {},
-  cutoff: 20,
-  defaultTruckPercent: 2,
+  cutoff: '20',
+  defaultTruckPercent: '2',
   phfMethod: 'approach',
+  settingsConfirmed: '',
+  countYear: null,
+  futureYears: [],
+  heldNode: null,
+  roundUp: false,
 });
 
 /** One cell of a count file. The row is the row in the sheet, counted from 1. */
@@ -123,6 +153,20 @@ export const formatTime = (minutes: number): string => {
 
 export const saveStudy = (study: Study): string => JSON.stringify(study);
 
+/** Version 1 had no future years and kept the two settings as numbers. */
+function upgrade(study: Record<string, unknown>): Record<string, unknown> {
+  if (study.version !== 1) return study;
+  const { settingsConfirmed, countYear, futureYears, heldNode, roundUp } = newStudy();
+  const text = (value: unknown) => (typeof value === 'number' ? String(value) : value);
+  return {
+    settingsConfirmed, countYear, futureYears, heldNode, roundUp,
+    ...study,
+    cutoff: text(study.cutoff),
+    defaultTruckPercent: text(study.defaultTruckPercent),
+    version: 2,
+  };
+}
+
 /** Reads a saved study. Anything that is not a study of this version is refused, not repaired. */
 export function openStudy(text: string): Study {
   let data: unknown;
@@ -131,9 +175,9 @@ export function openStudy(text: string): Study {
   } catch {
     throw new Error('This is not a saved study');
   }
-  const study = data as Study;
-  if (study?.format !== 'tia-study') throw new Error('This is not a saved study');
-  if (study.version !== 1) throw new Error('This study was saved by another version of the tool');
+  if ((data as Study | null)?.format !== 'tia-study') throw new Error('This is not a saved study');
+  const study = upgrade(data as Record<string, unknown>) as unknown as Study;
+  if (study.version !== 2) throw new Error('This study was saved by another version of the tool');
   for (const [key, value] of Object.entries(newStudy())) {
     const found = (study as unknown as Record<string, unknown>)[key];
     const same = value === null

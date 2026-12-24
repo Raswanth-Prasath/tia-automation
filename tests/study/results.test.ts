@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blankCells, calculate, fileHeader, fileValue, locate, readable } from '../../src/study/results.ts';
 import { cellKey, type CountFile, type Study } from '../../src/study/study.ts';
-import { countFile, DATE, study } from './fixture.ts';
+import { countFile, DATE, networkFile, study } from './fixture.ts';
 
 const slot = (s: Study, node = 1, period = 'am') => calculate(s).slots.get(`${node}|${period}`)!;
 const volume = (s: Study, name: string, node = 1) => {
@@ -200,7 +200,7 @@ describe('approaches with another name in Synchro', () => {
       [1, 'NE', null, ['NB', 'SB']],
       [1, 'SW', null, ['NB', 'SB']],
     ]);
-    expect(files[0]!.problems.map((p) => p.message)).toContain('NE, SW at intersection 1 are not in Synchro. Match under Count locations');
+    expect(files[0]!.problems.map((p) => p.message)).toContain('NE, SW at intersection 1 have no Synchro name yet. Match under Count locations');
     expect(slots.get('1|am')!.volumes).toBeNull();
   });
 
@@ -236,6 +236,41 @@ describe('approaches with another name in Synchro', () => {
   it('report two columns for one movement', () => {
     const file = countFile({ names: { '1|SB': 'NB' } });
     expect(calculate(study({ countFiles: [file] })).files[0]!.problems[0]!.message).toBe('NBL has counts in two columns');
+  });
+});
+
+describe('an approach with two left turns in Synchro', () => {
+  // Node 1 of the grid with its NBL called NBL2 and its NBT called NBL, as where the road ahead bends left.
+  const network = () => {
+    const file = networkFile();
+    const lines = file.text.split('\r\n');
+    const header = lines.findIndex((l) => l.startsWith('RECORDNAME,INTID,NBL'));
+    lines[header] = lines[header]!.replace('NBL,NBT', 'NBL2,NBL');
+    return { ...file, text: lines.join('\r\n') };
+  };
+  const ask = { networks: [network()] };
+
+  it('is not matched by name alone', () => {
+    const { files, slots } = calculate(study({ ...ask, countFiles: [countFile()] }));
+    expect(files[0]!.names.filter((n) => n.intid === 1).map((n) => [n.column, n.value, n.options, n.required])).toEqual([
+      ['NBL', null, ['NBL2', 'NBL', 'NBR'], true],
+      ['NBT', null, ['NBL2', 'NBL', 'NBR'], true],
+      ['NBR', null, ['NBL2', 'NBL', 'NBR'], true],
+    ]);
+    expect(slots.get('1|am')!.volumes).toBeNull();
+    expect(slots.get('1|am')!.errors).toContain('Synchro names not matched (Setup, Count locations)');
+  });
+
+  it('gives each count to the movement the engineer picked', () => {
+    const names = Object.fromEntries([1, 2].flatMap((n) => [[`${n}|NBL`, 'NBL2'], [`${n}|NBT`, 'NBL'], [`${n}|NBR`, 'NBR']]));
+    const s = study({ ...ask, countFiles: [countFile({ names })] });
+    expect(calculate(s).files[0]!.problems).toEqual([]);
+    expect(slot(s).volumes).toEqual(slot(study()).volumes);
+  });
+
+  it('never offers to clear counts that belong to another movement', () => {
+    const file = calculate(study({ ...ask, countFiles: [countFile({ names: { '1|NBL': 'NBL2' } })] })).files[0]!;
+    expect(blankCells(file, 1, 'NBL')).toEqual([]);
   });
 });
 
