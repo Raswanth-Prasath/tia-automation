@@ -60,11 +60,18 @@ describe("findPaths", () => {
     expect(nodes(oneWay, [101, 103])).toEqual([[101, 1, 4, 5, 3, 103]]);
   });
 
-  it("takes a U-turn only when it is picked and Synchro has it", () => {
+  it("takes a U-turn only where it is picked", () => {
     const blocked = { ...TURNS, 2: ["1>104"], 4: ["1>5"] };
     expect(nodes(build(ROADS, blocked), [101, 104])).toEqual([]);
-    expect(nodes(build(ROADS, blocked), [101, 2, 3, 2, 104])).toEqual([]);
-    expect(nodes(build(ROADS, { ...blocked, 3: ["allow U"] }), [101, 2, 3, 2, 104])).toEqual([[101, 1, 2, 3, 2, 104]]);
+    expect(nodes(build(ROADS, blocked), [101, 3, 104])).toEqual([[101, 1, 2, 3, 2, 104]]);
+    expect(nodes(build(ROADS, TURNS), [101, 1, 101])).toEqual([[101, 1, 101]]);
+    // The U-turn at 3 is shorter than the way around, and passing 4 is shorter than a U-turn there.
+    expect(nodes(build(ROADS, { ...TURNS, 2: ["1>104"] }), [101, 3, 104])).toEqual([[101, 1, 2, 3, 2, 104], [101, 1, 4, 5, 3, 2, 104]]);
+    expect(nodes(build(ROADS, TURNS), [101, 4, 103])).toEqual([[101, 1, 4, 5, 3, 103]]);
+    // Cars can't turn around at the edge of the network or at a bend, or into a closed road.
+    expect(nodes(build(ROADS, TURNS), [1, 101, 1])).toEqual([]);
+    expect(nodes(build(ROADS, TURNS), [4, 5, 4])).not.toContainEqual([4, 5, 4]);
+    expect(nodes(build(ROADS, TURNS, ["1>101"]), [101, 1, 101])).toEqual([]);
   });
 
   it("counts roads when a distance is missing, and says so", () => {
@@ -117,6 +124,7 @@ describe("path movements", () => {
   it("gives the study movements for a route", () => {
     expect(studyMovements(network, [101, 1, 2, 3, 103], study)).toEqual({
       movements: [{ intersection: "A", movement: "W>E" }, { intersection: "B", movement: "W>E" }],
+      newUturns: [],
       outside: [2],
       problems: [],
     });
@@ -126,5 +134,23 @@ describe("path movements", () => {
     const { movements, problems } = studyMovements(network, [101, 1, 4, 5, 3, 103], study);
     expect(movements).toEqual([{ intersection: "A", movement: "W>S" }]);
     expect(problems).toEqual(["B has no movement for 5-103 at node 3"]);
+  });
+
+  it("gives a U-turn where the approach has a left turn lane, and names one that has none", () => {
+    const withLeft = (lanes: number): Network => ({
+      ...network,
+      movements: network.movements.map((m) => (m.node === 3 && m.from === 2 && m.to === 5 ? { ...m, turn: "left", lanes } : m)),
+    });
+    const uturn = { id: "W>W", from: "W", to: "W", turn: "uturn" as Turn };
+    const path = [101, 1, 2, 3, 2, 104];
+    const used = [{ intersection: "A", movement: "W>E" }, { intersection: "B", movement: "W>W" }];
+    expect(studyMovements(withLeft(1), path, study)).toEqual({
+      movements: used, newUturns: [{ intersection: "B", movement: uturn }], outside: [2, 2], problems: [],
+    });
+    const counted = study.map((i) => (i.id === "B" ? { ...i, movements: [...i.movements, uturn] } : i));
+    expect(studyMovements(withLeft(1), path, counted)).toMatchObject({ movements: used, newUturns: [] });
+    expect(studyMovements(withLeft(0), path, counted)).toMatchObject({
+      movements: [used[0]], problems: ["Node 3 has no left turn lane from node 2 in Synchro, so cars can't make a U-turn there"],
+    });
   });
 });

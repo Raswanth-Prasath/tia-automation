@@ -18,9 +18,17 @@ export interface MatchedIntersection {
   legs: Record<string, number>;
 }
 
+/** A movement on a path. Synchro has no U-turns of its own in most files, so they are named after the approach, such as NBU. */
+export type PathMovement = Pick<NetworkMovement, "node" | "name" | "turn" | "from" | "to">;
+
 export interface PathMovements {
   /** In the order they are used, ready for a route. */
   movements: MovementRef[];
+  /**
+   * U-turns on the path that the study doesn't have yet, usually because nobody counted them.
+   * Add each to its intersection, with 0 vehicles before the trips of this route.
+   */
+  newUturns: { intersection: string; movement: Movement }[];
   /** Intersections on the path that are not in the study, so the route adds no volume there. */
   outside: number[];
   problems: string[];
@@ -33,18 +41,20 @@ const isOpen = (lanes: number | null): boolean => lanes !== 0;
 const isBend = (network: Network, node: number): boolean =>
   !network.movements.some((m) => m.node === node) && network.legs.filter((leg) => leg.node === node).length === 2;
 
-/** Whether a car can go from one neighbor of a node to the other. */
+/** Whether a car can go from one neighbor of a node to the other. It can turn around at any intersection. */
 const canPass = (network: Network, node: number, from: number, to: number): boolean =>
-  findMovement(network, node, from, to) !== undefined || (from !== to && isBend(network, node));
+  findMovement(network, node, from, to) !== undefined ||
+  (from === to ? network.movements.some((m) => m.node === node && m.from === from) : isBend(network, node));
 
 /**
  * The ways to go through the picked nodes in order, shortest first and at most `limit`.
  * Two picks are enough. More picks steer the route, and the nodes between two picks are filled in.
- * No node repeats between two picks, so a U-turn has to be picked, as in A, B, A. No road is used
- * twice in the same direction.
+ * No node repeats between two picks, so a U-turn has to be picked, as in A, B, A. It is left out when a
+ * way without a U-turn is shorter. No road is used twice in the same direction.
  * If a road has no distance, every way is ordered by its number of roads instead.
- * Only movements that Synchro has are used. One with 0 lanes can share a lane or be blocked, which
- * this cannot tell apart, so the engineer still checks the path.
+ * Apart from U-turns, only movements that Synchro has are used. One with 0 lanes can share a lane or be
+ * blocked, which this cannot tell apart, so the engineer still checks the path.
+ * `studyMovements` reports a U-turn that has no left turn lane.
  */
 export function findPaths(network: Network, picks: number[], limit = 4): NetworkPath[] {
   for (const pick of picks) {
@@ -71,7 +81,10 @@ export function findPaths(network: Network, picks: number[], limit = 4): Network
   };
   const first = roads.filter((r) => r.from === picks[0]).flatMap((r) => step(r, 1) ?? []);
   const after = new Map<Road, Road[]>(
-    roads.map((r) => [r, roads.filter((n) => n.from === r.to && canPass(network, r.to, r.from, n.to))]),
+    roads.map((r) => [
+      r,
+      roads.filter((n) => n.from === r.to && (n.to !== r.from || picked.has(r.to)) && canPass(network, r.to, r.from, n.to)),
+    ]),
   );
   const next = ({ road, reached }: Step): Step[] => after.get(road)!.flatMap((r) => step(r, reached) ?? []);
 
@@ -106,6 +119,7 @@ export function findPaths(network: Network, picks: number[], limit = 4): Network
     cost: number;
     /** Cost so far plus the shortest way left. */
     atLeast: number;
+    hasUturn: boolean;
   }
   const extend = (trail: Trail | null, s: Step): Trail[] => {
     const rest = left.get(key(s));
@@ -123,11 +137,13 @@ export function findPaths(network: Network, picks: number[], limit = 4): Network
         distance: total === null || distance === null ? null : total + distance,
         cost,
         atLeast: cost + rest,
+        hasUturn: (trail?.hasUturn ?? false) || trail?.last.road.from === to,
       },
     ];
   };
   const open = first.flatMap((s) => extend(null, s));
   const found: NetworkPath[] = [];
+  let foundWithoutUturn = false;
   while (open.length > 0 && found.length < limit) {
     let best = 0;
     // In a tie the trail that got farther goes first.
@@ -136,20 +152,27 @@ export function findPaths(network: Network, picks: number[], limit = 4): Network
       if (t.atLeast < b.atLeast || (t.atLeast === b.atLeast && t.cost > b.cost)) best = i;
     });
     const [trail] = open.splice(best, 1);
-    if (trail!.last.reached === picks.length) found.push({ nodes: trail!.nodes, distance: trail!.distance });
-    else open.push(...next(trail!.last).flatMap((s) => extend(trail!, s)));
+    if (foundWithoutUturn && trail!.hasUturn) continue;
+    if (trail!.last.reached === picks.length) {
+      found.push({ nodes: trail!.nodes, distance: trail!.distance });
+      foundWithoutUturn ||= !trail!.hasUturn;
+    } else open.push(...next(trail!.last).flatMap((s) => extend(trail!, s)));
   }
   return found;
 }
 
-/** Synchro's movement at every intersection along a path. The first and last nodes and bends have none. */
-export function pathMovements(network: Network, nodes: number[]): NetworkMovement[] {
-  return nodes.slice(1, -1).flatMap((node, i) => {
+/** The movement at every intersection along a path. The first and last nodes and bends have none. */
+export function pathMovements(network: Network, nodes: number[]): PathMovement[] {
+  return nodes.slice(1, -1).flatMap((node, i): PathMovement[] => {
     const from = nodes[i]!;
     const to = nodes[i + 2]!;
     const movement = findMovement(network, node, from, to);
     if (movement) return [movement];
-    if (canPass(network, node, from, to)) return [];
+    if (canPass(network, node, from, to)) {
+      if (from !== to) return [];
+      const direction = network.legs.find((l) => l.node === node && l.neighbor === from)?.direction ?? "";
+      return [{ node, name: `${direction}U`, turn: "uturn", from, to }];
+    }
     throw new Error(`Node ${node} has no movement from node ${from} to node ${to}`);
   });
 }
@@ -160,8 +183,14 @@ export function studyMovements(
   nodes: number[],
   study: MatchedIntersection[],
 ): PathMovements {
-  const result: PathMovements = { movements: [], outside: [], problems: [] };
+  const result: PathMovements = { movements: [], newUturns: [], outside: [], problems: [] };
   for (const { node, name, from, to } of pathMovements(network, nodes)) {
+    // A merge file adds U-turns to the left turn, and stops without a lane for it.
+    const hasLeftLane = network.movements.some((m) => m.node === node && m.from === from && m.turn === "left" && m.lanes);
+    if (from === to && !hasLeftLane) {
+      result.problems.push(`Node ${node} has no left turn lane from node ${from} in Synchro, so cars can't make a U-turn there`);
+      continue;
+    }
     const at = study.filter((i) => i.node === node);
     if (at.length === 0) {
       result.outside.push(node);
@@ -173,8 +202,13 @@ export function studyMovements(
     }
     const { id, movements, legs } = at[0]!;
     const matches = movements.filter((m) => legs[m.from] === from && legs[m.to] === to);
+    const leg = Object.keys(legs).find((l) => legs[l] === from);
     if (matches.length === 1) result.movements.push({ intersection: id, movement: matches[0]!.id });
-    else result.problems.push(`${id} has ${matches.length === 0 ? "no" : "more than one"} movement for ${name} at node ${node}`);
+    else if (matches.length === 0 && from === to && leg !== undefined) {
+      const movement: Movement = { id: `${leg}>${leg}`, from: leg, to: leg, turn: "uturn" };
+      result.newUturns.push({ intersection: id, movement });
+      result.movements.push({ intersection: id, movement: movement.id });
+    } else result.problems.push(`${id} has ${matches.length === 0 ? "no" : "more than one"} movement for ${name} at node ${node}`);
   }
   return result;
 }

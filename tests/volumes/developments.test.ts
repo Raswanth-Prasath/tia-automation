@@ -268,6 +268,13 @@ describe('shareToAdd', () => {
     expect(shareToAdd(phase(2026, [], { alreadyCounted: 0 }), choice)).toBe(1);
   });
 
+  it('stops for a counted share on a phase that opens after the counts', () => {
+    expect(shareToAdd(phase(2028, [], { alreadyCounted: 0 }), choice)).toBe(1);
+    expect(() => shareToAdd(phase(2028, [], { alreadyCounted: 0.5 }), choice)).toThrow(
+      'opens in 2028, after the counts in 2026, so its counted share cannot be 50%',
+    );
+  });
+
   it('lets the engineer add a phase early or leave it out', () => {
     expect(shareToAdd(phase(2035), { ...choice, include: ['opens 2035'] })).toBe(1);
     expect(shareToAdd(phase(2028), { ...choice, leaveOut: ['opens 2028'] })).toBe(0);
