@@ -80,7 +80,11 @@ describe('scenario volumes', () => {
     const noShare = run({ developments: [site({ gateways: { 101: '60' } })] });
     expect(noShare.plan.routeErrors).toEqual(['Site: Trips by road add up to 60%, not 100%']);
     expect(noShare.at('build').errors.map((e) => e.step)).toEqual([5]);
+    expect(noShare.at('build').volumes).toEqual({});
     expect(noShare.at('no build').errors).toEqual([]);
+    const noRate = run({ futureYears: [year({ rate: '' })] });
+    expect(noRate.at('no build').volumes).toEqual({});
+    expect(noRate.at('no build').errors[0]).toMatchObject({ step: 3 });
     const noTrips = run({ developments: [site({ landUses: [landUse({ trips: {} })] })] });
     expect(noTrips.at('build').errors).toContainEqual({ step: 4, text: 'Site, Shops: AM entering or exiting trips missing' });
     const noYear = run({ developments: [site({ landUses: [landUse({ openingYear: '' })] })] });

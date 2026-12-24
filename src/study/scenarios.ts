@@ -71,7 +71,7 @@ export interface ScenarioResult {
   rerouted: Volumes;
   /** The part that comes from counts, with growth and rounding. */
   counted: Volumes;
-  /** The finished volumes, including through volumes where there is no count. */
+  /** The finished volumes, including through volumes where there is no count. Empty while a part of them is missing. */
   volumes: Volumes;
   factors: Record<string, MovementFactors[]>;
   errors: Issue[];
@@ -129,6 +129,9 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
     }
   }
   const result: ScenarioResult = { ...empty, existing, factors };
+  if (year && !year.factor) return result;
+  // A total without one of its parts would look finished.
+  let isComplete = true;
   if (here.intersections.some((i) => i.counted && !existing[i.id])) return result;
 
   /** Trips at intersections of this network. A later network can have more driveways on the same road. */
@@ -136,20 +139,27 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
     const at = here.intersections.find((i) => i.id === id);
     const all = area.intersections.find((i) => i.id === id)!.movements;
     const lost = Object.entries(row).filter(([m, v]) => v !== 0 && !at?.movements.some((x) => x.id === m) && (at || all.find((x) => x.id === m)?.turn !== 'through'));
-    if (lost.length > 0) add(5, [`Intersection ${id} has development trips on a turn that is not in the Synchro network of ${scenario.year}`]);
+    if (lost.length > 0) {
+      isComplete = false;
+      add(5, [`Intersection ${id} has development trips on a turn that is not in the Synchro network of ${scenario.year}`]);
+    }
     return at ? [[id, row]] : [];
   }));
   const trips = (kind: 'site' | 'other'): Volumes => {
     const list = plan.developments.map((d, i) => ({ d, routing: plan.routing[i] })).filter(({ d }) => d.entry.kind === kind);
     add(4, list.flatMap(({ d }) => d.errors));
     add(5, list.flatMap(({ d, routing }) => (routing?.errors ?? []).map((e) => `${d.entry.name}: ${e}`)));
-    if (list.some(({ d, routing }) => !d.development || !routing?.shares)) return {};
+    if (list.some(({ d, routing }) => !d.development || !routing?.shares)) {
+      isComplete = false;
+      return {};
+    }
     try {
       return inNetwork(developmentVolumes(
         list.map(({ d }) => d.development!), list.map(({ routing }) => routing!.distribution), period.id,
         { studyYear: scenario.year, countYear: countYear! },
       ));
     } catch (error) {
+      isComplete = false;
       add(4, [(error as Error).message]);
       return {};
     }
@@ -176,13 +186,18 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
       const blocked = plan.restrictions.filter(({ entry }) => entry.year === '' || (yearOf(entry.year) ?? Infinity) <= scenario.year);
       const reroutes = blocked.flatMap(({ entry }): Reroute[] => {
         const path = reroute(entry, here);
-        if (typeof path === 'string') { add(5, [`Blocked turn at intersection ${entry.node || '–'}: ${path}`]); return []; }
+        if (typeof path === 'string') {
+          isComplete = false;
+          add(5, [`Blocked turn at intersection ${entry.node || '–'}: ${path}`]);
+          return [];
+        }
         return [{ blocked: { intersection: entry.node, movement: entry.movement }, path }];
       });
       const after = applyAccessChange(volumes, reroutes);
       result.rerouted = minus(after, volumes);
       volumes = after;
     }
+    if (!isComplete) return result;
     result.volumes = fillUncounted(volumes, here.intersections, here.roads);
     for (const { intersection, movement, volume } of negativeVolumes(result.volumes)) {
       const [from, to] = movement.split('>').map((leg) => here.matches[intersection]!.legs[leg]!);

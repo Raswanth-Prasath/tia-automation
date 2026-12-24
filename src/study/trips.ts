@@ -4,7 +4,7 @@ import { number, yearOf } from './future.ts';
 import type { Results } from './results.ts';
 import type { DevelopmentEntry, LandUseEntry, Period, TripEntry } from './study.ts';
 
-export const NO_TRIPS: TripEntry = { in: '', out: '', passBy: '', captureIn: '', captureOut: '' };
+export const NO_TRIPS: TripEntry = { in: '', out: '', passBy: '0', captureIn: '', captureOut: '' };
 
 export interface LandUseResult {
   entry: LandUseEntry;
@@ -28,8 +28,8 @@ const share = (text: string): number => (number(text) ?? NaN) / 100;
 function readTrips(development: DevelopmentEntry, typed: TripEntry) {
   const [enter, exit] = [number(typed.in), number(typed.out)];
   if (enter === null || exit === null || enter < 0 || exit < 0) return 'entering or exiting trips missing';
-  const passBy = typed.passBy.trim() === '' ? 0 : number(typed.passBy);
-  if (passBy === null || passBy < 0) return 'pass-by is not a number';
+  const passBy = number(typed.passBy);
+  if (passBy === null || passBy < 0) return 'pass-by missing. Enter 0 for none';
   const internal = development.capture && !development.net ? { in: share(typed.captureIn), out: share(typed.captureOut) } : { in: 0, out: 0 };
   if (![internal.in, internal.out].every((s) => s >= 0 && s < 1)) return 'internal capture % missing';
   return {

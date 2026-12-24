@@ -213,7 +213,7 @@ function PeriodCard({ period, development, landUse, result, change }: {
                 <td key={j} className="num">
                   {isBox(c)
                     ? <input type="text" inputMode="decimal" data-row={i} data-column={j} aria-label={`${period.name} ${r.name} ${j === 0 ? 'entering' : 'exiting'}`}
-                        className={typed[c].trim() === '' && c !== 'passBy' ? 'missing' : ''} value={typed[c]}
+                        className={typed[c].trim() === '' ? 'missing' : ''} value={typed[c]}
                         onFocus={(e) => e.target.select()} onChange={(e) => set({ [c]: e.target.value }, c)} />
                     : c.slice(1)}
                 </td>

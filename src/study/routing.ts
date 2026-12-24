@@ -208,6 +208,7 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
 export function reroute({ node, movement, uturn }: RestrictionEntry, here: AreaNetwork): MovementRef[] | string {
   const at = here.matches[node];
   const [from, to] = movement.split('>');
+  if (node === '' || movement === '') return 'select the intersection and turn';
   if (!at || !from || !to || at.legs[from] === undefined || at.legs[to] === undefined) return 'turn not in the Synchro network';
   const turnAt = Number(uturn);
   if (uturn === '' || !here.matches[uturn]) return 'select where the U-turn is';
