@@ -78,7 +78,11 @@ export interface Slot {
   /** What stops the results, or has to be entered. */
   errors: string[];
   peak: number | null;
+  /** The peak hour is the first or last hour of the count times, so the real one can be outside them. */
+  peakAtEdge: 'first' | 'last' | null;
   skipped: string[];
+  /** The count behind the results. Null without a peak hour. */
+  count: IntersectionCount | null;
   volumes: Record<string, number> | null;
   /** The movements that `volumes` has. */
   movements: Movement[];
@@ -261,9 +265,9 @@ function namesToSet(file: CountFile, network: Network, intids: number[], intidCo
     const taken = (options: string[], used: (string | undefined)[], own: string | undefined) =>
       options.filter((o) => o === own || !used.includes(o));
 
-    // Where one approach has another name, one with the same name can still be another road, so all are listed.
+    // Where one approach has another name, one with the same name can still be another road, so the engineer picks all.
     const other = counted.some((a) => vehicles(a) > 0 && !legs.includes(a));
-    const valueOf = (a: string) => file.names[`${intid}|${a}`] ?? (legs.includes(a) ? a : undefined);
+    const valueOf = (a: string) => file.names[`${intid}|${a}`] ?? (!other && legs.includes(a) ? a : undefined);
     const approaches = !other ? [] : counted.flatMap((column): NameToSet[] => {
       const own = valueOf(column);
       const options = taken(legs, counted.map(valueOf), own);
@@ -396,7 +400,7 @@ function findSlot(study: Study, files: FileResult[], node: number, period: Perio
   ]);
   return {
     node, period, dates, date, file, rows, errors, trucksCounted, signature,
-    peak: null, skipped: [], volumes: null, movements: [], factors: null,
+    peak: null, peakAtEdge: null, skipped: [], count: null, volumes: null, movements: [], factors: null,
     checked: study.checked[key] === signature,
   };
 }
@@ -435,8 +439,13 @@ function addPeaks(study: Study, network: Network | null, period: Period, slots: 
       `${formatTime(start)}: ${problems.map((p) => `intersection ${p.intersection}, ${readable(network, p.intersection, p.message)}`).join('; ')}`);
     for (const { slot, count } of group) {
       slot.peak = peak.start;
+      // With one hour in the count times there is nothing on either side to compare.
+      if (window.end - window.start > 60) slot.peakAtEdge = peak.start === window.start ? 'first' : peak.start === window.end - 60 ? 'last' : null;
       slot.skipped = skipped;
       addVolumes(study, network, slot, count, peak.start);
+      // The busiest hour can be one that was left out. Only the engineer can say it isn't.
+      const own = peak.skipped.flatMap(({ problems }) => problems.filter((p) => p.intersection === count.intersection).map((p) => readable(network, p.intersection, p.message)));
+      if (own.length > 0) slot.errors.push(`Peak hour not certain: ${[...new Set(own)].slice(0, 3).join(', ')}. Enter the count, or change the count times on Setup`);
     }
   };
   // A common peak hour needs every intersection, or a missing one would change it without a sign.
@@ -448,9 +457,33 @@ function addPeaks(study: Study, network: Network | null, period: Period, slots: 
   }
 }
 
+/** The heavy vehicle % typed for an intersection in one period, or null when it can't be used. */
+function typedPercent(study: Study, slot: Slot): number | null {
+  const typed = study.truckPercents[slotKey(slot.node, slot.period.id)]?.trim() ?? '';
+  return /^\d+$/.test(typed) && Number(typed) <= 100 ? Number(typed) : null;
+}
+
+/**
+ * PHF, heavy vehicle % and pedestrians for movements that open after the counts, on approaches that were counted.
+ * They had no vehicles, so they follow the rule for a movement with few: the values of their approach.
+ */
+export function laterFactors(study: Study, slot: Slot, later: Movement[]): MovementFactors[] {
+  const settings = readSettings(study);
+  const { count, peak } = slot;
+  if (!settings || !count || peak === null) return [];
+  const none = Object.fromEntries(later.map((m) => [m.id, 0]));
+  const percent = slot.trucksCounted ? null : typedPercent(study, slot);
+  const all: IntersectionCount = {
+    ...count, movements: [...count.movements, ...later],
+    intervals: count.intervals.map((i) => ({ ...i, vehicles: { ...i.vehicles, ...none }, trucks: i.trucks && { ...i.trucks, ...none } })),
+  };
+  return peakHourFactors(all, peak, { ...settings, ...(percent !== null && { enteredTruckPercent: Object.fromEntries(all.movements.map((m) => [m.id, percent])) }) })
+    .filter((f) => later.some((m) => m.id === f.movements[0]));
+}
+
 function addVolumes(study: Study, network: Network | null, slot: Slot, count: IntersectionCount, start: number): void {
   const typed = study.truckPercents[slotKey(slot.node, slot.period.id)]?.trim() ?? '';
-  const percent = /^\d+$/.test(typed) && Number(typed) <= 100 ? Number(typed) : null;
+  const percent = typedPercent(study, slot);
   if (!slot.trucksCounted && typed !== '' && percent === null) slot.errors.push('Heavy vehicle % must be a whole number from 0 to 100, as in Synchro');
   const entered = !slot.trucksCounted && percent !== null
     ? { enteredTruckPercent: Object.fromEntries(count.movements.map((m) => [m.id, percent])) }
@@ -458,6 +491,7 @@ function addVolumes(study: Study, network: Network | null, slot: Slot, count: In
   try {
     slot.volumes = hourVolumes(count, start);
     slot.movements = count.movements;
+    slot.count = count;
     const settings = readSettings(study);
     if (!settings) {
       slot.errors.push('PHF and heavy vehicle settings missing (Growth and PHF)');

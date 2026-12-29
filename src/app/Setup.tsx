@@ -164,7 +164,7 @@ function Template({ results, say }: { results: Results; say: Props['say'] }) {
     const periods = hours === 'day' ? [{ start: 0, end: 1440 }] : windows.filter((w) => typeof w !== 'string');
     if (periods.length === 0) return say('No peak period selected');
     try {
-      download('Traffic count template.xlsx', writeXlsx(fillCountTemplate({ dates: [date], periods, nodes })) as BlobPart, XLSX);
+      download('Traffic count template.xlsx', writeXlsx(fillCountTemplate({ dates: [date], periods, nodes, network: results.network })) as BlobPart, XLSX);
       say('');
     } catch (error) {
       say((error as Error).message);
@@ -317,8 +317,10 @@ function Locations({ results, setFile }: { results: Results; setFile: (id: strin
   );
 }
 
-/** Where a movement goes, such as "EBL2 to Main St (12)", because two turns to one side have similar names. */
+/** Where a movement goes, such as "EBL2 to Main St (12)", or where an approach comes from, such as "NE from Main St (12)". */
 function towards(results: Results, node: number, name: string): string {
+  const leg = results.network?.legs.find((l) => l.node === node && l.direction === name);
+  if (leg) return `${name} from ${leg.street.trim() ? `${leg.street.trim()} (${leg.neighbor})` : `node ${leg.neighbor}`}`;
   const to = results.network?.movements.find((m) => m.node === node && m.name === name)?.to;
   if (to === undefined) return name;
   const street = results.network?.legs.find((l) => l.node === node && l.neighbor === to)?.street.trim();

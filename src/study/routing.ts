@@ -154,10 +154,9 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
     }
   }
 
-  // Pass-by cars turn in and out at each driveway in proportion to the trips that enter there.
+  // Pass-by cars turn in and out at the driveways on their way, in proportion to the trips that enter there.
   const entering = new Map<number, number>();
   for (const r of routes) if (r.kind === 'in' && r.nodes.length > 0) entering.set(r.nodes.at(-1)!, (entering.get(r.nodes.at(-1)!) ?? 0) + r.share);
-  const total = sum([...entering.values()]);
   const passing = [...entering].flatMap(([driveway, share]) => {
     const end = ends.find((e) => e.node === driveway);
     const at = study.find((i) => i.node === end?.inside);
@@ -167,7 +166,7 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
     const side = last[last.indexOf(at.node) + 1]!;
     const leg = Object.entries(at.legs).find(([, n]) => n === side)?.[0];
     return at.movements.filter((m) => m.turn === 'through' && m.from !== leg && m.to !== leg).map((through) => ({
-      driveway, at, leg, through, share: share / total,
+      driveway, at, leg, through, share,
       direction: network.legs.find((l) => l.node === at.node && l.neighbor === at.legs[through.from])?.direction as string,
     }));
   });
@@ -180,16 +179,14 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
       const percent = typed.find(([d]) => d === direction)?.[1] ?? 0;
       if (percent === 0) continue;
       const turns = [`${through.from}>${leg}`, `${leg}>${through.to}`];
+      const onTheWay = sum(passing.filter((p) => p.direction === direction).map((p) => p.share));
       const missing = turns.filter((t) => !at.movements.some((m) => m.id === t));
       if (missing.length > 0) { errors.push(`Pass-by ${direction} at ${name(driveway)}: Synchro has no turn in or out there`); continue; }
       passByRoutes.push({
-        id: `pass-by ${driveway} ${direction}`, kind: 'passBy', share: (share * percent) / 100,
+        id: `pass-by ${driveway} ${direction}`, kind: 'passBy', share: ((share / onTheWay) * percent) / 100,
         movements: turns.map((movement) => ({ intersection: at.id, movement })),
         leaves: [{ intersection: at.id, movement: through.id }],
       });
-    }
-    if (Math.abs(sum(passByRoutes.map((r) => r.share)) - 1) > 1e-6 && errors.length === 0) {
-      errors.push('A pass-by direction does not pass every site driveway. Draw these driveways as separate developments');
     }
   }
 

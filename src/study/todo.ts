@@ -47,7 +47,10 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
   };
   const { network } = results;
 
-  for (const { entry, errors } of plan.developments) for (const e of errors) add('trips', e, { development: entry.id });
+  for (const { entry, errors, warnings } of plan.developments) {
+    for (const e of errors) add('trips', e, { development: entry.id });
+    for (const w of warnings) add('trips', w, { development: entry.id });
+  }
   if (plan.developments.length === 0) add('trips', 'No development');
   for (const e of scope.errors) add('scope', e);
 
@@ -143,6 +146,10 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
 
   for (const r of plan.routing) for (const e of r.errors) add('distribution', `${r.development.name.trim() || 'Development'}: ${e}`, { development: r.development.id });
   for (const e of plan.routeErrors) add('distribution', e);
+  // These intersections are in no file, so trips that pass them would be lost without a sign.
+  for (const node of plan.area.leftOut.filter((n) => plan.routing.some((r) => r.routes.some((x) => x.nodes.includes(n))))) {
+    add('distribution', `Intersection ${node} has development trips but no volumes in the files`, { where: 'It has no count, and its volumes can\'t be found from adjacent intersections' });
+  }
 
   // A rate that is missing can't be confirmed yet, so that waits.
   const unfinished = new Set(future.years.filter((y) => y.errors.length > 0).map((y) => `${y.entry.year.trim()}: growth rate not confirmed`));

@@ -4,7 +4,7 @@ import { number, yearOf } from './future.ts';
 import type { Results } from './results.ts';
 import type { DevelopmentEntry, LandUseEntry, Period, TripEntry } from './study.ts';
 
-export const NO_TRIPS: TripEntry = { in: '', out: '', passBy: '0', captureIn: '', captureOut: '' };
+export const NO_TRIPS: TripEntry = { in: '', out: '', passBy: '', captureIn: '', captureOut: '' };
 
 export interface LandUseResult {
   entry: LandUseEntry;
@@ -20,6 +20,8 @@ export interface DevelopmentResult {
   development: Development | null;
   hasPassBy: boolean;
   errors: string[];
+  /** What the engineer should look at. The files are still written. */
+  warnings: string[];
 }
 
 const share = (text: string): number => (number(text) ?? NaN) / 100;
@@ -71,14 +73,56 @@ function readLandUse(development: DevelopmentEntry, entry: LandUseEntry, periods
   };
 }
 
-export function readDevelopment(entry: DevelopmentEntry, { periods, future }: Results): DevelopmentResult {
+/** Entries that are possible, but often a mistake that changes the volumes without a sign. */
+function findWarnings(entry: DevelopmentEntry, name: string, read: LandUseResult[], { periods, future }: Results): string[] {
+  const { countYear } = future;
+  const years = future.years.flatMap((y) => (y.year === null ? [] : [y.year]));
+  const last = Math.max(...years);
+  const uses = entry.landUses.map((u) => ({ u, name: u.name.trim() || 'land use', opens: yearOf(u.openingYear) }));
+  const warnings: string[] = [];
+  for (const { name: use, opens } of uses) {
+    if (opens === null) continue;
+    if (years.length > 0 && opens > last) warnings.push(`${name}, ${use}: opens in ${opens}, after the last study year, so it adds no trips`);
+    if (entry.kind === 'site' && countYear !== null && opens < countYear) warnings.push(`${name}, ${use}: opened before the counts in ${countYear}, so it adds no trips`);
+  }
+  if (!entry.capture) return warnings;
+  const captured = read.filter((r) => !r.entry.net && periods.some((p) => ['captureIn', 'captureOut'].some((k) => (number(r.entry.trips[p.id]?.[k as 'captureIn'] ?? '') ?? 0) > 0)));
+  if (captured.length === 0) return warnings;
+  if (uses.length === 1) warnings.push(`${name}: internal capture with only one land use`);
+  for (const year of years) {
+    const closed = uses.filter((x) => x.opens !== null && x.opens > year);
+    if (closed.length > 0 && captured.some((r) => (yearOf(r.entry.openingYear) ?? Infinity) <= year)) {
+      warnings.push(`${name}: internal capture is taken off in full in ${year}, before ${closed.map((x) => x.name).join(', ')} opens`);
+    }
+  }
+  if (uses.length > 1 && read.every((r) => !r.entry.net)) {
+    for (const period of periods) {
+      // A trip from one land use to another leaves the first and enters the second.
+      const sum = (side: 'in' | 'out') => entry.landUses.reduce((total, u) => {
+        const t = u.trips[period.id] ?? NO_TRIPS;
+        return total + ((number(t[side]) ?? 0) * (number(side === 'in' ? t.captureIn : t.captureOut) ?? 0)) / 100;
+      }, 0);
+      const [into, out] = [sum('in'), sum('out')];
+      if (Math.abs(into - out) > Math.max(CAPTURE_GAP.vehicles, (CAPTURE_GAP.percent / 100) * Math.max(into, out))) {
+        warnings.push(`${name}: ${period.name} internal capture is ${Math.round(into)} trips in and ${Math.round(out)} out. Both should be about the same`);
+      }
+    }
+  }
+  return warnings;
+}
+
+/** Captured trips in and out are shown for a check when they differ by more than both. */
+const CAPTURE_GAP = { percent: 10, vehicles: 5 };
+
+export function readDevelopment(entry: DevelopmentEntry, results: Results): DevelopmentResult {
+  const { periods, future } = results;
   const read = entry.landUses.map((u) => readLandUse(entry, u, periods, future.countYear));
   const name = entry.name.trim() || 'Development';
   const errors = read.flatMap((u) => u.errors.map((e) => `${name}, ${u.entry.name.trim() || 'land use'}: ${e}`));
   if (entry.name.trim() === '') errors.push('Development name missing');
   if (entry.landUses.length === 0) errors.push(`${name}: no land use`);
   return {
-    entry, landUses: read, errors,
+    entry, landUses: read, errors, warnings: findWarnings(entry, name, read, results),
     hasPassBy: read.some((u) => Object.values(u.reduced).some((r) => r !== null && r.passByCars > 0)),
     development: errors.length > 0 ? null : { id: name, phases: read.map((u) => u.phase!) },
   };

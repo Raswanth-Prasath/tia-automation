@@ -1,7 +1,7 @@
 import type { Movement } from '../model/movement.ts';
 import type { NodeMatch } from '../synchro/merge.ts';
 import type { Network } from '../synchro/network.ts';
-import type { Road, StudyIntersection } from '../volumes/uncounted.ts';
+import { type Road, type StudyIntersection, traceRoads } from '../volumes/uncounted.ts';
 import { countedLinks } from './future.ts';
 import type { Results } from './results.ts';
 import type { Study } from './study.ts';
@@ -32,8 +32,22 @@ export interface Area {
 
 const uturn = (leg: string): Movement => ({ id: `${leg}>${leg}`, from: leg, to: leg, turn: 'uturn' });
 
+/** The nodes of earlier networks that a road reaches first, straight through nodes that are new in this one. */
+function neighborsBehind(network: Network, { node, neighbor }: Network['legs'][number], before: ReadonlySet<number>): number[] {
+  const found = new Set<number>();
+  const seen = new Set([node]);
+  const open = [neighbor];
+  for (let at = open.pop(); at !== undefined; at = open.pop()) {
+    if (seen.has(at)) continue;
+    seen.add(at);
+    if (before.has(at)) found.add(at);
+    else open.push(...network.legs.filter((l) => l.node === at).map((l) => l.neighbor));
+  }
+  return [...found];
+}
+
 /** The leg of the study that each neighbor of a node is, or a reason why it can't be told. */
-function matchLegs(known: Map<string, string>, legs: Network['legs']): Record<string, number> | string {
+function matchLegs(known: Map<string, string>, legs: Network['legs'], network: Network, before: ReadonlySet<number>): Record<string, number> | string {
   const matched: Record<string, number> = {};
   const free = new Map(known);
   let open = legs.filter((leg) => {
@@ -43,7 +57,16 @@ function matchLegs(known: Map<string, string>, legs: Network['legs']): Record<st
     free.delete(id);
     return false;
   });
-  // A driveway drawn on a road later changes the neighbor, but the approach keeps its name.
+  // A driveway drawn on a road later changes the neighbor. Behind the new nodes, the road still leads to the old one.
+  const behind = new Map(open.map((leg) => [leg, neighborsBehind(network, leg, before).filter((n) => free.has(String(n)))]));
+  open = open.filter((leg) => {
+    const [old, ...others] = behind.get(leg)!;
+    if (old === undefined || others.length > 0 || [...behind].some(([l, found]) => l !== leg && found.includes(old))) return true;
+    matched[String(old)] = leg.neighbor;
+    free.delete(String(old));
+    return false;
+  });
+  // Where the old neighbor is gone too, the approach can still have its name.
   open = open.filter((leg) => {
     const same = [...free].find(([, direction]) => direction === leg.direction);
     if (!same) return true;
@@ -52,7 +75,8 @@ function matchLegs(known: Map<string, string>, legs: Network['legs']): Record<st
     return false;
   });
   if (open.length > 0 && free.size > 0) {
-    return `${open.map((l) => l.direction).join(', ')} can't be matched to ${[...free.values()].join(', ')}`;
+    const old = [...free].map(([neighbor, direction]) => `${direction} (node ${neighbor})`).join(', ');
+    return `${open.map((l) => `${l.direction} (node ${l.neighbor})`).join(', ')} can't be matched to ${old} of the earlier networks. Keep the same node number at the end of the road`;
   }
   for (const leg of open) matched[String(leg.neighbor)] = leg.neighbor;
   return matched;
@@ -67,6 +91,7 @@ export function findArea(study: Study, results: Results): Area {
   const legs = new Map<number, Map<string, string>>();
   const movements = new Map<number, Map<string, Movement>>();
   const matches = new Map<string, Record<string, NodeMatch>>();
+  const before = new Set<number>();
 
   for (const id of used) {
     const network = results.networks.get(id)!;
@@ -75,7 +100,7 @@ export function findArea(study: Study, results: Results): Area {
     for (const node of new Set(network.movements.map((m) => m.node))) {
       const known = legs.get(node) ?? new Map<string, string>();
       const own = network.legs.filter((l) => l.node === node);
-      const matched = matchLegs(known, own);
+      const matched = matchLegs(known, own, network, before);
       if (typeof matched === 'string') {
         problems.push(`Intersection ${node} in ${file}: ${matched}`);
         continue;
@@ -102,6 +127,7 @@ export function findArea(study: Study, results: Results): Area {
       here[String(node)] = { node, legs: matched };
     }
     matches.set(id, here);
+    for (const n of network.nodes) before.add(n.id);
   }
 
   const all = [...movements].sort(([a], [b]) => a - b)
@@ -122,13 +148,17 @@ export function findArea(study: Study, results: Results): Area {
       }));
       const joined = new Set(roads.flatMap(({ a, b }) => [a, b]).map((e) => `${e.intersection} ${e.leg}`));
       const intersections = inside.map((i) => ({ ...i, movements: i.movements.filter((m) => m.from in here[i.id]!.legs && m.to in here[i.id]!.legs) }));
+      const { source } = traceRoads(intersections, roads);
       for (const { id: node, counted: hasCount, movements: own } of intersections) {
         if (hasCount) continue;
         const roadLegs = [...new Set(own.map((m) => m.from))].filter((leg) => joined.has(`${node} ${leg}`));
         const throughs = own.filter((m) => m.turn === 'through');
         const works = roadLegs.length > 0
           && roadLegs.every((leg) => throughs.filter((m) => m.from === leg).length === 1)
-          && throughs.every((m) => joined.has(`${node} ${m.from}`) === joined.has(`${node} ${m.to}`));
+          && (throughs.every((m) => joined.has(`${node} ${m.from}`) === joined.has(`${node} ${m.to}`))
+            // The road can end behind a driveway, but at a crossing street the cars on that street are not known.
+            || throughs.every((m) => joined.has(`${node} ${m.from}`) || joined.has(`${node} ${m.to}`)))
+          && throughs.every((m) => !(joined.has(`${node} ${m.from}`) || joined.has(`${node} ${m.to}`)) || source(node, m) !== null);
         if (!works) { dropped.add(node); changed = true; }
       }
       networks.set(id, { network, matches: Object.fromEntries(intersections.map((i) => [i.id, here[i.id]!])), intersections, roads });

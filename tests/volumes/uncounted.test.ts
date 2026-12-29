@@ -67,6 +67,15 @@ describe('fillUncounted', () => {
     expect(negativeVolumes(result)).toEqual([{ intersection: 'D1', movement: 'N>S', volume: -3 }]);
   });
 
+  it('works back from a counted intersection where the road ends behind the driveways', () => {
+    // Nobody counted south of D2, so northbound starts from the 600 + 50 + 10 cars that arrive at A.
+    const north = { ...counted, D1: { 'N>E': 30, 'S>E': 20, 'E>N': 15, 'E>S': 25 }, D2: { 'N>W': 12, 'S>W': 8, 'W>N': 5, 'W>S': 7 } };
+    const result = fillUncounted(north, [A, D1, D2], roads.slice(0, 2));
+    expect(result.D1).toMatchObject({ 'N>S': 970, 'S>N': 660 - 15 });
+    // 645 through and 20 turning in at D1, minus the 5 that turn on at D2.
+    expect(result.D2).toMatchObject({ 'N>S': 970 + 25 - 12, 'S>N': 665 - 5 });
+  });
+
   it('stops when a volume is missing instead of taking it as 0', () => {
     const { 'W>S': _, ...rest } = counted.A;
     expect(() => fillUncounted({ ...counted, A: rest }, all, roads)).toThrow('There is no volume for W>S at A');

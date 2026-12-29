@@ -3,37 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { calculate } from '../../src/study/results.ts';
 import { findFiles, findPlan, findScenarios } from '../../src/study/scenarios.ts';
 import type { DevelopmentEntry, FutureYear, LandUseEntry, NetworkFile, RestrictionEntry, Study } from '../../src/study/study.ts';
-import { networkFile, NODES, study } from './fixture.ts';
-
-/** The grid with driveway 3 between intersections 1 and 2. Its end is node 107. */
-const withDriveway = (): NetworkFile => ({
-  id: 'n2', name: 'driveway.csv', text: readFileSync(new URL('../fixtures/synchro/driveway.csv', import.meta.url), 'utf8'), encoding: 'utf-8',
-});
-const landUse = (change: Partial<LandUseEntry> = {}): LandUseEntry => ({
-  id: 'u1', name: 'Shops', code: '', size: '', unit: '', openingYear: '2035', alreadyCounted: '', source: '', ite: null, daily: '', net: false, passByInput: 'trips',
-  trips: { am: { in: '120', out: '80', passBy: '20', captureIn: '', captureOut: '' } }, ...change,
-});
-const site = (change: Partial<DevelopmentEntry> = {}): DevelopmentEntry => ({
-  id: 'd1', name: 'Site', kind: 'site', capture: false, landUses: [landUse()], routing: 'percent',
-  gateways: { 101: '60', 102: '40' }, outside: '', driveways: { 107: '100' }, routes: [], passBy: { EB: '50', WB: '50' }, ...change,
-});
-const year = (change: Partial<FutureYear> = {}): FutureYear => ({ id: 'y1', name: '', after: null, year: '2040', rate: '0', method: 'compounded', source: '', network: 'n2', confirmed: '', ...change });
-
-/** Confirms and checks everything, as the engineer would. */
-function run(change: Partial<Study> = {}) {
-  let s = study({ networks: [networkFile(), withDriveway()], futureYears: [year()], developments: [site()], ...change });
-  const first = calculate(s);
-  s = {
-    ...s, locationsConfirmed: first.locations, settingsConfirmed: first.future.settingsSignature,
-    futureYears: s.futureYears.map((y, i) => ({ ...y, confirmed: first.future.years[i]!.signature })),
-    checked: Object.fromEntries([...first.slots].map(([key, slot]) => [key, slot.signature])),
-  };
-  const results = calculate(s);
-  const plan = findPlan(s, results);
-  const scenarios = findScenarios(s, results, plan);
-  const at = (kind: string, y = 2040) => scenarios.find((x) => x.scenario.kind === kind && x.scenario.year === y)!;
-  return { s, results, plan, scenarios, at, files: findFiles(s, results, plan, scenarios) };
-}
+import { landUse, run, site, withDriveway, year } from './build.ts';
+import { networkFile, NODES } from './fixture.ts';
 
 describe('scenario volumes', () => {
   it('add the site to Build only, on the shortest routes', () => {
@@ -55,6 +26,15 @@ describe('scenario volumes', () => {
     const into = (node: string, to: string) => Object.entries(volumes[node]!).filter(([m]) => m.endsWith(`>${to}`)).reduce((n, [, v]) => n + v, 0);
     expect(volumes['3']!['1>2']).toBe(into('1', '2'));
     expect(volumes['3']!['2>1']).toBe(into('2', '1'));
+  });
+
+  it('keep an approach that a new driveway and another name in Synchro both changed', () => {
+    // Intersection 2 has its west leg as SE in the later network, and its neighbor there is now driveway 3.
+    const file = withDriveway();
+    const renamed = { ...file, text: file.text.replace(/RECORDNAME,INTID,NB,SB,EB,WB/, 'RECORDNAME,INTID,NB,SB,SE,WB').replace(/EB([LTR]),/g, 'SE$1,') };
+    const { plan, at } = run({ networks: [networkFile(), renamed] });
+    expect(plan.area.problems).toEqual([]);
+    expect(at('no build').volumes['2']).toEqual(run().at('no build').volumes['2']);
   });
 
   it('put other developments in No Build, from the year they open', () => {

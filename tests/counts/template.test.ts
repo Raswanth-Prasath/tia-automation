@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findPeakHour, hourVolumes } from '../../src/counts/counts.ts';
 import { peakHourFactors } from '../../src/counts/factors.ts';
-import { COUNT_TEMPLATE, fillCountTemplate, hasTrucks, matchTemplate, readCountTemplate } from '../../src/counts/template.ts';
+import { COUNT_TEMPLATE, fillCountTemplate, hasTrucks, LEG_NAMES, matchTemplate, readCountTemplate } from '../../src/counts/template.ts';
 import { readNetwork } from '../../src/synchro/network.ts';
 import { readUtdf } from '../../src/synchro/utdf.ts';
 
@@ -204,6 +204,19 @@ describe('a template filled in ahead', () => {
     }
     expect(readCountTemplate(filled)).toMatchObject({ vehicles: [], trucks: [], pedestrians: [], problems: [] });
     expect(match(filled)).toEqual({ counts: [], problems: [], notes: ['Intersection 1 has no counts', 'Intersection 2 has no counts'] });
+  });
+
+  it('adds the columns of a skewed intersection from the network', () => {
+    const skewed = network('skewed.csv');
+    const nodes = [...new Set(skewed.movements.map((m) => m.node))];
+    const [vehicles, trucks, pedestrians] = fillCountTemplate({ ...day, nodes, network: skewed }).map((s) => s.rows[0] as string[]);
+    expect(vehicles).toEqual(expect.arrayContaining(skewed.movements.map((m) => m.name)));
+    expect(vehicles!.slice(0, HEADERS[0]!.length)).toEqual(HEADERS[0]);
+    expect(new Set(vehicles).size).toBe(vehicles!.length);
+    expect(trucks).toEqual(vehicles);
+    expect(pedestrians).toEqual(expect.arrayContaining(skewed.legs.filter((l) => nodes.includes(l.node)).map((l) => LEG_NAMES[l.direction])));
+    // Nothing is added where the usual columns are enough.
+    expect(fillCountTemplate({ ...day, network: grid }).map((s) => s.rows[0])).toEqual(HEADERS);
   });
 
   it('takes several days and periods, and joins periods that overlap', () => {

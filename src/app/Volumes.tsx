@@ -220,13 +220,20 @@ function MapVolumes({ map, area, scenarios, listOf, shown, node, movement, pick 
   const labels = (id: string) => {
     const p = map.at(Number(id))!;
     const list = listOf(id);
-    return [...sides.get(id)!].flatMap(([leg, side]) => {
+    const used = new Map<Side, number>();
+    const directionOf = (leg: string) => network.legs.find((l) => l.node === Number(id) && l.neighbor === matches[id]!.legs[leg])!.direction;
+    // A diagonal leg goes outside a straight one.
+    const order = [...sides.get(id)!].sort(([a], [b]) => (ANGLE[directionOf(a)] % 90) - (ANGLE[directionOf(b)] % 90));
+    return order.flatMap(([leg, side]) => {
       const rows = list.filter((m) => m.from === leg).sort((a, b) => DRIVER_ORDER.indexOf(a.turn) - DRIVER_ORDER.indexOf(b.turn) || byMovement(a.name, b.name));
-      const direction = network.legs.find((l) => l.node === Number(id) && l.neighbor === matches[id]!.legs[leg])!.direction;
+      const direction = directionOf(leg);
       const [gap, step] = [20, 22];
+      // A second leg on this side goes beyond the first, with one row between them.
+      const before = used.get(side) ?? 0;
+      used.set(side, before + rows.length + 1);
       return rows.map((m, i) => {
         // Seen by the driver, the left turn is closest to the middle of the road.
-        const off = 22 + step * i;
+        const off = 22 + step * (before + i);
         const [x, y] = { W: [p.x - gap, p.y + off], E: [p.x + gap, p.y - off], S: [p.x + off + 10, p.y + gap], N: [p.x - off, p.y - gap] }[side] as [number, number];
         const text = shown.map((q) => marked(q.id, scenarios.find((s) => s.period.id === q.id)?.volumes[id]?.[m.id] ?? '–')).join(' ');
         const turned = { W: '', E: '', S: 'rotate(90)', N: 'rotate(-90)' }[side];

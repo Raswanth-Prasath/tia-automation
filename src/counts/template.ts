@@ -38,10 +38,12 @@ export interface TemplateRows {
   periods: readonly { start: number; end: number }[];
   /** Synchro node numbers. Without any, INTID stays blank for the engineer to fill in. */
   nodes: readonly number[];
+  /** Adds the columns that these nodes need beyond the usual ones, such as SWT and NE leg. */
+  network?: Network | null;
 }
 
 /** The template with DATE, TIME and INTID filled in, one intersection after another. Counts stay blank, never 0. */
-export function fillCountTemplate({ dates, periods, nodes }: TemplateRows): Sheet[] {
+export function fillCountTemplate({ dates, periods, nodes, network }: TemplateRows): Sheet[] {
   const starts = new Set<number>();
   for (const { start, end } of periods) {
     if (start % 15 !== 0 || end % 15 !== 0 || start < 0 || end > 1440 || start >= end) {
@@ -59,7 +61,16 @@ export function fillCountTemplate({ dates, periods, nodes }: TemplateRows): Shee
   const rows = (nodes.length === 0 ? [null] : [...new Set(nodes)]).flatMap((node) =>
     days.flatMap((day) => times.map((time) => [day, time, node])),
   );
-  return COUNT_TEMPLATE.map(({ name, rows: [headers] }) => ({ name, rows: [headers!, ...rows] }));
+  const legs = network?.legs.filter((l) => nodes.includes(l.node)) ?? [];
+  const named = network?.movements.filter((m) => nodes.includes(m.node)).map((m) => m.name) ?? [];
+  const extra = Object.keys(LEG_NAMES).flatMap((d) => [
+    ...['L', 'L2', 'T', 'T2', 'R', 'R2'].map((turn) => d + turn).filter((name) => named.includes(name)),
+    ...(legs.some((l) => l.direction === d) ? [`${d}U`] : []),
+  ]);
+  const crossings = Object.entries(LEG_NAMES).flatMap(([d, leg]) => (legs.some((l) => l.direction === d) ? [leg] : []));
+  return COUNT_TEMPLATE.map(({ name, rows: [headers] }) => ({
+    name, rows: [[...new Set([...(headers as string[]), ...(name === 'Pedestrians' ? crossings : extra)])], ...rows],
+  }));
 }
 
 /** Something the engineer has to fix or check. Nothing is corrected or filled in. */
