@@ -71,7 +71,7 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, h
   const nodes = placed(network);
   const [xs, ys] = [nodes.map((n) => n.x), nodes.map((n) => n.y)];
   const [left, right, bottom, top] = nodes.length > 0 ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 1, 0, 1];
-  const fit = Math.min((width - 2 * Math.min(margin + 20, width / 3)) / Math.max(right - left, 1), (height - 2 * Math.min(margin, 0.42 * height)) / Math.max(top - bottom, 1));
+  const fit = Math.min((width - 2 * Math.min(margin + 20, width / 3)) / Math.max(right - left, 1), (height - 2 * Math.min(margin, 0.45 * height)) / Math.max(top - bottom, 1));
   /** Close enough to see this node apart from the ones around it. */
   const near = (node: Point & { id: number }, least: number): Camera => {
     const closest = Math.min(...nodes.filter((n) => n !== node).map((n) => Math.hypot(n.x - node.x, n.y - node.y)));

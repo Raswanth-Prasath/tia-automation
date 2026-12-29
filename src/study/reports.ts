@@ -107,7 +107,13 @@ export function findReports(study: Study, results: Results, plan: Plan, scenario
   }));
   const names = scenarios.map((s) => [`${s.key}: `, `${s.scenario.name}, ${s.period.name}: `] as const);
   const readable = (text: string) => names.reduce((t, [key, name]) => t.split(key).join(name), text);
-  const nodes = combineReports(pages, needed).map((n) => ({ ...n, why: readable(n.why), missing: n.missing.map(readable), problems: n.problems.map(readable) }));
+  // Without any report of an intersection, Synchro's network says which one it needs.
+  const named = (node: number, text: string) => text.replace(/^(.*): no report$/, (_, key: string) => {
+    const s = scenarios.find((x) => x.key === key);
+    const type = results.networks.get(s?.networkId ?? '')?.nodes.find((n) => n.id === node)?.type;
+    return `${key}: ${type === '0' ? 'HCM 7th Signalized and Lanes, Volumes, Timings' : 'HCM 7th TWSC or AWSC'}`;
+  });
+  const nodes = combineReports(pages, needed).map((n) => ({ ...n, why: readable(n.why), missing: n.missing.map((m) => readable(named(n.node, m))), problems: n.problems.map(readable) }));
   // Those of one page are listed already, with the line in the file.
   const listed = new Set(problems.map((p) => p.text));
   for (const n of nodes) {

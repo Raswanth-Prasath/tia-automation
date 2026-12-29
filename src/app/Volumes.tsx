@@ -56,7 +56,9 @@ export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
   const [movement, setMovement] = useState('');
   const [focus, setFocus] = useState<number>();
   const [off, setOff] = useState<string[]>([]);
-  const height = useMapHeight(view === 'map' ? 260 : 500, 280, view === 'map' ? 900 : 440);
+  const shown = results.periods.filter((p) => !off.includes(p.id));
+  // Tall enough for the labels above and below the picked intersection.
+  const height = useMapHeight(view === 'map' ? 260 : 500, Math.min(68 * shown.length + 150, 440), view === 'map' ? 900 : 440);
   const names = [...new Set(scenarios.map((s) => s.scenario.name))];
   const picked = names.includes(name) ? name : names.at(-1);
   const here = scenarios.filter((s) => s.scenario.name === picked);
@@ -85,7 +87,6 @@ export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
   const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
   const formula = on && parts.filter((p) => !p.total && (p.values[at!.id]?.[on.id] ?? 0) !== 0)
     .map((p, i) => { const v = p.values[at!.id]![on.id]!; return `${i === 0 ? (v < 0 ? '−' : '') : v < 0 ? '− ' : '+ '}${Math.abs(v)} ${p.name.toLowerCase()}`; }).join(' ');
-  const shown = results.periods.filter((p) => !off.includes(p.id));
 
   const textOf = (n: string, m: string) => shown.map((q) => marked(q.id, here.find((x) => x.period.id === q.id)?.volumes[n]?.[m] ?? '–')).join(' ');
   const tools = (zoom: ReactNode, marks = zoom !== null) => (

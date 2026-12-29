@@ -111,7 +111,7 @@ th, td { height: calc(var(--height-row) + var(--line)); padding: 0 var(--space-8
 tbody th { font-weight: 500; } thead th { font-weight: 500; color: var(--muted); }
 td.num, th.num { text-align: right; } th.center { text-align: center; } th.last { width: 48px; } th.short { width: 120px; }
 td.wrap { white-space: normal; min-width: 180px; padding-block: var(--space-4); }
-tr.on > *, th.on, td.on { background: var(--ready-back); } td.bad, tr.sum > .bad { background: var(--missing-back); color: var(--missing); }
+tr.on > *, th.on, td.on { background: var(--ready-back); } td.bad, th.bad, tr.sum > .bad { background: var(--missing-back); color: var(--missing); }
 tr.sum > * { background: var(--ready-back); font-weight: 600; } tr.group > * { padding: var(--space-4) var(--space-8); background: var(--gray); font-weight: 400; } tr.group .name { width: 200px; font-weight: 600; } tr.group strong { font-weight: 600; }
 td:has(> input[type='text'], > select) { padding: 0; min-width: 72px; }
 td > input[type='text'], td > select { display: block; min-height: var(--height-row); height: var(--height-row); border: 0; border-radius: 0; background-color: transparent; color: var(--ink); outline: var(--line) solid var(--box-line); outline-offset: 0; }

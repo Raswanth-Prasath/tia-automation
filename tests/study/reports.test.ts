@@ -44,6 +44,11 @@ describe('results from Synchro', () => {
     expect(toDo).toEqual([]);
   });
 
+  it('name the report of a stop that is missing', () => {
+    const { nodes } = read(reports().filter((r) => !r.name.includes('stops')));
+    expect(nodes.find((n) => n.node === 3)!.missing).toEqual(['2040 No Build, AM: HCM 7th TWSC or AWSC', '2040 Build, AM: HCM 7th TWSC or AWSC']);
+  });
+
   it('use Synchro in every scenario where one has no HCM 7th result', () => {
     const { nodes } = read(reports((kind) => (kind === 'build' ? { noHcm: [2] } : {})));
     expect(nodes.map((n) => n.method)).toEqual(['hcm', 'synchro', 'hcm']);

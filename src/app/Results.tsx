@@ -46,6 +46,8 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
   };
 
   const over = (los: string | null) => los !== null && study.losTarget !== '' && GRADES.indexOf(los) > GRADES.indexOf(study.losTarget);
+  /** Why the results of a scenario may not be for the volumes of the study now. */
+  const oldOf = (s: ScenarioResult) => { const d = reports.differ.get(s.key); return !d ? 'Volumes not compared' : d.length > 0 ? 'Volumes differ' : ''; };
   const nodes = reports.nodes.filter((n) => n.scenarios.some((r) => columns.some((c) => c.key === r.scenario)));
   const waiting = reports.nodes.filter((n) => n.missing.length > 0 && !nodes.includes(n));
   const lanes = reports.lanes.filter((l) => columns.some((c) => c.key in l.queues));
@@ -55,16 +57,16 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
     ...nodes.flatMap((n) => columns.flatMap((c) => {
       const r = at(n, c);
       const h = r && headline(r);
-      return h && over(h.los) ? [{ key: `${n.node} ${c.key}`, what: nameOf(n.node), why: `${c.period.name} ${short(c)}: LOS ${h.los}${h.approach ? ` on ${h.approach}` : ''}, ${h.delay ?? '–'} s` }] : [];
+      return h && over(h.los) ? [{ key: `${n.node} ${c.key}`, what: nameOf(n.node), why: `${c.period.name} ${short(c)}: LOS ${h.los}${h.approach ? ` on ${h.approach}` : ''}, ${h.delay ?? '–'} s${oldOf(c) && `. ${oldOf(c)}`}` }] : [];
     })),
     ...lanes.flatMap((l) => columns.flatMap((c) => (long(l.queues[c.key], l.storage)
-      ? [{ key: `${l.key} ${c.key}`, what: `${nameOf(l.node)}, ${l.name}`, why: `${c.period.name} ${short(c)}: queue ${Math.round(l.queues[c.key]!)} ft, storage ${l.storage} ft` }] : []))),
+      ? [{ key: `${l.key} ${c.key}`, what: `${nameOf(l.node)}, ${l.name}`, why: `${c.period.name} ${short(c)}: queue ${Math.round(l.queues[c.key]!)} ft, storage ${l.storage} ft${oldOf(c) && `. ${oldOf(c)}`}` }] : []))),
   ];
 
   const head = (first: ReactNode, list: ScenarioResult[]) => (
     <thead>
       <tr>{first}{results.periods.filter((p) => list.some((c) => c.period === p)).map((p) => <th key={p.id} colSpan={list.filter((c) => c.period === p).length} scope="colgroup" className="center">{p.name}</th>)}</tr>
-      <tr>{list.map((c) => <th key={c.key} className="num">{short(c)}</th>)}</tr>
+      <tr>{list.map((c) => <th key={c.key} className={list === shown && oldOf(c) ? 'num bad' : 'num'}>{short(c)}{list === shown && oldOf(c) && <><br /><small>{oldOf(c)}</small></>}</th>)}</tr>
     </thead>
   );
   const table = (first: number, list: ScenarioResult[], body: ReactNode) => (
