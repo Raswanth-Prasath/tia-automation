@@ -2,8 +2,8 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { findMovement, type Turn } from '../synchro/network.ts';
 import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
 import type { Issue, Plan, ScenarioResult } from '../study/scenarios.ts';
+import { partsOf } from '../study/parts.ts';
 import type { Study } from '../study/study.ts';
-import type { Volumes as VolumeTable } from '../volumes/volumes.ts';
 import { ANGLE, ARROW, ARROWS, Signal, Stop } from './arrows.tsx';
 import { Lanes } from './Lanes.tsx';
 import { type MapView, NetworkMap, type Point, useMapHeight } from './NetworkMap.tsx';
@@ -13,34 +13,6 @@ import type { Go } from './place.ts';
 /** How each period is written on the map. */
 const MARKS: Record<string, [string, string]> = { am: ['', ''], mid: ['(', ')'], pm: ['[', ']'], sat: ['{', '}'], sun: ['<', '>'], school: ['|', '|'] };
 const marked = (period: string, value: number | string) => (MARKS[period] ?? ['', '']).join(String(value));
-
-interface Part {
-  name: string;
-  values: VolumeTable;
-  total?: boolean;
-}
-
-/** The rows of the table: what each scenario volume is made of. */
-function partsOf(s: ScenarioResult, node: string, counted: boolean): Part[] {
-  const { kind } = s.scenario;
-  const parts: Part[] = counted ? [{ name: 'Existing', values: s.existing }] : [];
-  const row = (name: string, values: VolumeTable): Part[] => (Object.values(values[node] ?? {}).some((v) => v !== 0) ? [{ name, values }] : []);
-  if (kind !== 'existing') {
-    if (counted) parts.push({ name: 'Growth', values: s.growth });
-    parts.push({ name: 'Other developments', values: s.others }, ...row('Rounding up to 5', s.rounding));
-  }
-  const build = kind === 'build' || kind === 'improved';
-  if (build) parts.push({ name: 'Site in', values: s.siteParts.in }, { name: 'Site out', values: s.siteParts.out }, ...row('Pass-by', s.siteParts.passBy), ...row('Closed turns', s.rerouted));
-  const rest = Object.fromEntries(Object.entries(s.volumes[node] ?? {}).map(([m, v]) => [m, v - parts.reduce((n, p) => n + (p.values[node]?.[m] ?? 0), 0)]));
-  parts.push(...row('From adjacent intersections', { [node]: rest }));
-  if (build && counted) {
-    const at = parts.findIndex((p) => p.name === 'Site in');
-    const before = parts.slice(0, at);
-    const sums = Object.fromEntries(Object.keys(s.volumes[node] ?? {}).map((m) => [m, before.reduce((n, p) => n + (p.values[node]?.[m] ?? 0), 0)]));
-    parts.splice(at, 0, { name: 'No Build', values: { [node]: sums }, total: true });
-  }
-  return [...parts, { name: { existing: 'Existing', 'no build': 'No Build', build: 'Build', improved: 'Build with improvements' }[kind], values: s.volumes, total: true }];
-}
 
 export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
   study: Study; results: Results; plan: Plan; scenarios: ScenarioResult[];

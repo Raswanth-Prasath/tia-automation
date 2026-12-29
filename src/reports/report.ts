@@ -311,6 +311,7 @@ class PageReader {
       const letter = this.los(los, at, `LOS of ${name}`);
       // Through traffic that never stops has dashes.
       if (time === null && vehicles === null && letter === null) continue;
+      if (time === null || vehicles === null || letter === null) page.problems.push(`${name} has only some of delay, LOS and 95% queue`);
       const column = columns.find((c) => c.name === name);
       const bay = column && storage?.cells[column.at];
       page.movements.push({

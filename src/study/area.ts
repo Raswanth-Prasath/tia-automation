@@ -2,7 +2,7 @@ import type { Movement } from '../model/movement.ts';
 import type { NodeMatch } from '../synchro/merge.ts';
 import type { Network } from '../synchro/network.ts';
 import { type Road, type StudyIntersection, traceRoads } from '../volumes/uncounted.ts';
-import { countedLinks } from './future.ts';
+import { type CountedLink, countedLinks, yearOf } from './future.ts';
 import type { Results } from './results.ts';
 import type { Study } from './study.ts';
 
@@ -13,7 +13,8 @@ export interface AreaNetwork {
   matches: Record<string, NodeMatch>;
   /** The intersections that this network has. */
   intersections: StudyIntersection[];
-  roads: Road[];
+  /** With the intersections on the way that are left out. */
+  roads: (Road & Pick<CountedLink, 'between'>)[];
 }
 
 /**
@@ -84,7 +85,7 @@ function matchLegs(known: Map<string, string>, legs: Network['legs'], network: N
 
 export function findArea(study: Study, results: Results): Area {
   const counted = new Set(results.nodes);
-  const later = [...results.future.years].filter((y) => y.year !== null).sort((a, b) => a.year! - b.year!).map((y) => y.entry.network);
+  const later = [...results.future.years].filter((y) => yearOf(y.entry.year) !== null).sort((a, b) => yearOf(a.entry.year)! - yearOf(b.entry.year)!).map((y) => y.entry.network);
   const used = [...new Set([study.existingNetwork, ...later, ...study.improvements.map((m) => m.network)])].filter((id): id is string => id !== null && results.networks.has(id));
   const problems: string[] = [];
   const opensLater = new Set<string>();
@@ -142,7 +143,8 @@ export function findArea(study: Study, results: Results): Area {
       const here = matches.get(id)!;
       const inside = all.filter((i) => here[i.id] && !dropped.has(i.id));
       const toLeg = (node: string, neighbor: string) => Object.entries(here[node]!.legs).find(([, n]) => String(n) === neighbor)![0];
-      const roads = countedLinks(network, inside.map((i) => Number(i.id))).map(({ a, b }): Road => ({
+      const roads = countedLinks(network, inside.map((i) => Number(i.id))).map(({ a, b, between }) => ({
+        between,
         a: { intersection: a.intersection, leg: toLeg(a.intersection, a.leg) },
         b: { intersection: b.intersection, leg: toLeg(b.intersection, b.leg) },
       }));

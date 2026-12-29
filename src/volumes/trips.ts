@@ -67,7 +67,7 @@ function takeCarsOff({ internal, alreadyRemoved, ...typed }: TripInput, cars: nu
     const external = alreadyRemoved.internal
       ? trips
       : (alreadyRemoved.passBy ? trips + cars : trips) * (1 - internalShare);
-    if (cars > external) throw new Error(`There are ${cars} pass-by cars but only ${external} external trips one way`);
+    if (cars > external) throw new Error(`There are ${+cars.toFixed(2)} pass-by cars but only ${+external.toFixed(2)} external trips one way`);
     return external - cars;
   };
   return { newTrips: { in: oneWay(typed.in, internal.in), out: oneWay(typed.out, internal.out) }, passByCars: cars };

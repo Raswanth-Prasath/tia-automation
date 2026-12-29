@@ -88,6 +88,10 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
     });
   }
   for (const e of results.setupErrors) add('setup', e);
+  const { uncounted } = plan;
+  if (!uncounted.confirmed) {
+    add('setup', uncounted.text, { title: 'No count, but in the Existing network', fix: { kind: 'confirm', note: 'New, so its turns start at 0. If it is open today, add its count', set: (s) => ({ ...s, uncountedConfirmed: uncounted.signature }) } });
+  }
 
   for (const f of study.networks) for (const e of results.networks.get(f.id)?.problems ?? []) add('setup', `${f.name}: ${e.message} (line ${e.line})`, { title: e.message, where: `${f.name}, line ${e.line}` });
 

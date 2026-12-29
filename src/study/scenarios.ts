@@ -23,6 +23,8 @@ export interface Plan {
   developments: DevelopmentResult[];
   routing: DevelopmentRoutes[];
   restrictions: { entry: RestrictionEntry; path: Reroute['path'] | string }[];
+  /** Intersections of the existing network without a count, which get 0 turns. Right only where a driveway or street is new. */
+  uncounted: { nodes: number[]; text: string; signature: string; confirmed: boolean };
   tripErrors: string[];
   routeErrors: string[];
 }
@@ -33,8 +35,15 @@ export function findPlan(study: Study, results: Results): Plan {
   const developments = study.developments.map((d) => readDevelopment(d, results));
   const routing = routes ? developments.map((d) => developmentRoutes(d.entry, routes, d.hasPassBy)) : [];
   const restrictions = routes ? study.restrictions.map((entry) => ({ entry, path: reroute(entry, routes) })) : [];
+  const noYear = (r: RestrictionEntry) => r.year !== '' && !study.futureYears.some((y) => y.id === r.year);
   const twice = (r: RestrictionEntry) => study.restrictions.some((o) => o !== r && o.node === r.node && o.movement === r.movement);
+  const open = results.files.length > 0 ? results.uncounted.filter((n) => !area.leftOut.includes(n)) : [];
+  const signature = JSON.stringify(open);
   return {
+    uncounted: {
+      nodes: open, signature, confirmed: open.length === 0 || study.uncountedConfirmed === signature,
+      text: `Intersection ${open.join(', ')}: no count, but in the Existing network`,
+    },
     area, routes, developments, routing, restrictions,
     tripErrors: [...developments.flatMap((d) => d.errors), ...(developments.length === 0 ? ['No development'] : [])],
     routeErrors: [
@@ -42,7 +51,7 @@ export function findPlan(study: Study, results: Results): Plan {
       ...routing.flatMap((r) => r.errors.map((e) => `${r.development.name.trim() || 'Development'}: ${e}`)),
       ...restrictions.flatMap(({ entry, path }) => {
         const name = `Closed turn at intersection ${entry.node || '–'}`;
-        return [...(typeof path === 'string' ? [`${name}: ${path}`] : []), ...(twice(entry) ? [`${name}: entered twice`] : [])];
+        return [...(typeof path === 'string' ? [`${name}: ${path}`] : []), ...(noYear(entry) ? [`${name}: its first year is no longer a study year. Select the year`] : []), ...(twice(entry) ? [`${name}: entered twice`] : [])];
       }),
     ],
   };
@@ -113,6 +122,8 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
   if (scenario.kind === 'improved' && !results.networks.has(networkId)) add('export', [`${scenario.name}: improved network missing`]);
   if (!results.future.settingsConfirmed) add('growth', ['PHF and heavy vehicle settings not confirmed']);
   if (!here) return empty;
+
+  if (!plan.uncounted.confirmed && plan.uncounted.nodes.some((n) => here.intersections.some((i) => i.id === String(n)))) add('setup', [plan.uncounted.text]);
 
   const existing: Volumes = {};
   const factors: ScenarioResult['factors'] = {};
@@ -204,7 +215,14 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
       for (const m of movements) volumes[id][m.id] ??= 0;
     }
     if (isBuild) {
-      const blocked = plan.restrictions.filter(({ entry }) => entry.year === '' || (yearOf(entry.year) ?? Infinity) <= scenario.year);
+      const blocked = plan.restrictions.filter(({ entry }) => {
+        const from = study.futureYears.find((y) => y.id === entry.year);
+        if (entry.year !== '' && !from) {
+          isComplete = false;
+          add('distribution', [`Closed turn at intersection ${entry.node || '–'}: its first year is no longer a study year. Select the year`]);
+        }
+        return !from || (yearOf(from.year) ?? Infinity) <= scenario.year;
+      });
       const reroutes = blocked.flatMap(({ entry }): Reroute[] => {
         const path = reroute(entry, here);
         if (typeof path === 'string') {

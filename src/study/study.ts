@@ -133,7 +133,7 @@ export interface RestrictionEntry {
   /** The movement id, "from>to". */
   movement: string;
   uturn: string;
-  /** The first future year, or empty for every year. */
+  /** The id of the first future year it applies to, or empty for every year. */
   year: string;
 }
 
@@ -232,6 +232,16 @@ export interface Study {
   reportTitles: Record<string, string>;
   /** The worst LOS that is still accepted, or empty. */
   losTarget: string;
+  /** The intersections of the existing network without a count, as they were when the engineer confirmed that their turns start at 0. */
+  uncountedConfirmed: string;
+  /** By assumption key: where it comes from. Some assumptions have a source of their own, such as a growth rate. */
+  sources: Record<string, SourceEntry>;
+}
+
+export interface SourceEntry {
+  text: string;
+  /** The assumption as it was when the engineer confirmed it. */
+  confirmed: string;
 }
 
 const period = (id: string, name: string, day: Day, start: string, end: string, used: boolean): Period => ({
@@ -283,6 +293,8 @@ export const newStudy = (): Study => ({
   reports: [],
   reportTitles: {},
   losTarget: '',
+  uncountedConfirmed: '',
+  sources: {},
 });
 
 /** One cell of a count file. The row is the row in the sheet, counted from 1. */
@@ -313,7 +325,7 @@ const ADDED = {
   2: ['settingsConfirmed', 'countYear', 'futureYears', 'heldNode', 'roundUp'],
   3: ['developments', 'routeNetwork', 'uncountedPhf', 'uncountedTrucks', 'restrictions', 'exported'],
   4: ['scopeNodes', 'typedIntersections', 'agency', 'scopeAgreed', 'merged', 'improvements'],
-  5: ['reports', 'reportTitles', 'losTarget'],
+  5: ['reports', 'reportTitles', 'losTarget', 'uncountedConfirmed', 'sources'],
 } as const;
 
 function upgrade(study: Record<string, unknown>): Record<string, unknown> {
@@ -330,10 +342,13 @@ function upgrade(study: Record<string, unknown>): Record<string, unknown> {
     defaultTruckPercent: text(study.defaultTruckPercent),
     version: 5,
   } as unknown as Study;
-  if (version === 4) return upgraded as unknown as Record<string, unknown>;
   if (!Array.isArray(upgraded.futureYears) || !Array.isArray(upgraded.developments)) return upgraded as unknown as Record<string, unknown>;
+  // A closed turn named its year, and now it follows the year when that changes.
+  const restrictions = !Array.isArray(upgraded.restrictions) ? upgraded.restrictions
+    : upgraded.restrictions.map((r) => ({ ...r, year: r.year.trim() === '' ? '' : upgraded.futureYears.find((y) => y.year.trim() === r.year.trim())?.id ?? r.year }));
+  if (version === 4) return { ...upgraded, restrictions };
   return {
-    ...upgraded,
+    ...upgraded, restrictions,
     futureYears: upgraded.futureYears.map((y) => ({ ...y, name: '', after: null, confirmed: withoutYear(y.confirmed) })),
     // Two settings of a development now belong to each land use, and the site has the name that the screens use.
     developments: upgraded.developments.map((d) => {
