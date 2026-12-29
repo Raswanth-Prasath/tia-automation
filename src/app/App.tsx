@@ -17,7 +17,7 @@ import { Setup } from './Setup.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { ToDo } from './ToDo.tsx';
 import { Trips } from './Trips.tsx';
-import { useSettled, useStudy } from './useStudy.ts';
+import { blankStudy, useSettled, useStudy } from './useStudy.ts';
 import { Volumes } from './Volumes.tsx';
 
 /** The volumes, files and to-do list, which take the longest. */
@@ -75,6 +75,13 @@ export function App() {
     markSaved(study);
   };
   saving.current = save;
+  const startNew = () => {
+    if (unsaved && !window.confirm('The open study has unsaved changes. Start a new study without saving?')) return;
+    open(blankStudy());
+    setPlace(NO_PLACE);
+    window.scrollTo(0, 0);
+    setMessage('New study');
+  };
   const load = async (file: File | undefined) => {
     if (!file) return;
     if (unsaved && !window.confirm('The open study has unsaved changes. Open another study without saving?')) return;
@@ -113,6 +120,7 @@ export function App() {
         {scenarios.length > 0 && <span className="ready">{files.filter((f) => f.signature !== '').length} of {scenarios.length} files ready</span>}
         <div className="row">
           <button type="button" onClick={undo} disabled={!canUndo}>Undo</button>
+          <button type="button" onClick={startNew}>New</button>
           <button type="button" onClick={() => openInput.current?.click()}>Open</button>
           <button type="button" onClick={save}>Save</button>
         </div>
