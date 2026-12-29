@@ -76,7 +76,7 @@ describe('trips of a land use', () => {
   it('take pass-by off once', () => {
     expect(adjusted({})).toEqual({ newTrips: { in: 100, out: 60 }, passByCars: 20 });
     expect(adjusted({ net: true })).toEqual({ newTrips: { in: 120, out: 80 }, passByCars: 20 });
-    expect(adjusted({ passByInput: 'percent' })).toEqual({ newTrips: { in: 96, out: 64 }, passByCars: 20 });
+    expect(adjusted({ passByInput: 'percent' })).toEqual({ newTrips: { in: 100, out: 60 }, passByCars: 20 });
   });
 
   it('need a new look when the size changes after they came from the ITE file', () => {

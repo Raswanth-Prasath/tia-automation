@@ -26,42 +26,47 @@ export interface ReducedTrips {
   passByCars: number;
 }
 
-/** Steps 8 and 9: internal capture and pass-by. */
+/**
+ * Steps 8 and 9: internal capture and pass-by. Every pass-by car turns in and back out, so the same number
+ * comes off each direction. Typed as a share, that is half of the share of the trips in and out together.
+ */
 export function reduceTrips(trips: TripInput): ReducedTrips {
   const { internal, passBy, order, alreadyRemoved } = trips;
   for (const value of [trips.in, trips.out]) {
     if (!Number.isFinite(value) || value < 0) throw new Error(`${value} is not a number of trips`);
   }
-  const typedCars = typeof passBy === 'object';
-  for (const share of [internal.in, internal.out, ...(typedCars ? [] : [passBy])]) {
+  if (typeof passBy === 'object') return takeCarsOff(trips, passBy.cars);
+  for (const share of [internal.in, internal.out, passBy]) {
     if (!(share >= 0 && share < 1)) throw new Error(`${share} is not a share between 0 and 1`);
   }
-  if (typedCars) return takeCarsOff(trips, passBy.cars);
+  const kept = { in: 1 - internal.in, out: 1 - internal.out };
+  const half = passBy / 2;
+  /** The cars that a source took off, from the trips it left. */
+  const takenOff = (left: InOut) => (half * (left.in + left.out)) / (1 - passBy);
+  const typed: InOut = { in: trips.in, out: trips.out };
 
-  const oneWay = (typed: number, internalShare: number): { fresh: number; passing: number } => {
-    if (order === 'internal first') {
-      const beforePassBy = alreadyRemoved.passBy ? typed / (1 - passBy) : typed;
-      const external = alreadyRemoved.internal ? beforePassBy : beforePassBy * (1 - internalShare);
-      return { fresh: external * (1 - passBy), passing: external * passBy };
+  if (order === 'both off total') {
+    if (Math.min(kept.in, kept.out) - passBy <= 0) throw new Error('Internal capture and pass-by take away every trip');
+    if (alreadyRemoved.internal && alreadyRemoved.passBy) {
+      // The totals are (typed + cars) / kept, and the cars are a share of those totals.
+      return { newTrips: typed, passByCars: (half * (typed.in / kept.in + typed.out / kept.out)) / (1 - half * (1 / kept.in + 1 / kept.out)) };
     }
-    const kept = 1 - internalShare - passBy;
-    if (kept <= 0) throw new Error('Internal capture and pass-by take away every trip');
-    const removed = (alreadyRemoved.internal ? internalShare : 0) + (alreadyRemoved.passBy ? passBy : 0);
-    const total = typed / (1 - removed);
-    return { fresh: total * kept, passing: total * passBy };
-  };
-
-  const inbound = oneWay(trips.in, internal.in);
-  const outbound = oneWay(trips.out, internal.out);
-  return {
-    newTrips: { in: inbound.fresh, out: outbound.fresh },
-    passByCars: (inbound.passing + outbound.passing) / 2,
-  };
+    const back = alreadyRemoved.passBy ? takenOff(typed) : 0;
+    const total = alreadyRemoved.internal ? { in: typed.in / kept.in, out: typed.out / kept.out } : { in: typed.in + back, out: typed.out + back };
+    return takeCarsOff({ ...trips, ...total, alreadyRemoved: { internal: false, passBy: false } }, half * (total.in + total.out));
+  }
+  if (alreadyRemoved.internal && alreadyRemoved.passBy) return { newTrips: typed, passByCars: takenOff(typed) };
+  const back = alreadyRemoved.passBy ? takenOff(typed) : 0;
+  const external = alreadyRemoved.internal ? typed : { in: (typed.in + back) * kept.in, out: (typed.out + back) * kept.out };
+  return takeCarsOff({ ...trips, ...external, alreadyRemoved: { internal: true, passBy: false } }, half * (external.in + external.out));
 }
 
-/** Internal capture first, then a typed number of pass-by cars off each direction. */
+/** Internal capture first, then a number of pass-by cars off each direction. */
 function takeCarsOff({ internal, alreadyRemoved, ...typed }: TripInput, cars: number): ReducedTrips {
   if (!Number.isFinite(cars) || cars < 0) throw new Error(`${cars} is not a number of pass-by cars`);
+  for (const share of [internal.in, internal.out]) {
+    if (!(share >= 0 && share < 1)) throw new Error(`${share} is not a share between 0 and 1`);
+  }
   const oneWay = (trips: number, internalShare: number): number => {
     if (alreadyRemoved.internal && alreadyRemoved.passBy) return trips;
     const external = alreadyRemoved.internal

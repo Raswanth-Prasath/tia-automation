@@ -225,8 +225,8 @@ function growth({ study, results: { future } }: ReportInput): string {
 function trips({ plan, results }: ReportInput): string {
   if (plan.developments.length === 0) return paragraph('No development.');
   return [
-    'External trips = trips × (1 − internal capture). New trips = external trips − pass-by, in each direction.',
-    'Pass-by typed as a percent is taken off the external trips in and out, and the pass-by cars are the average of both.',
+    'External trips = trips × (1 − internal capture). New trips = external trips − pass-by cars, in each direction.',
+    'Pass-by cars turn in and back out, so the same number comes off each direction. Typed as a percent: pass-by cars = percent × (external trips in + external trips out) ÷ 2.',
     'New trips are not rounded here. Volumes are rounded once, after all land uses are added.',
   ].map(paragraph).join('') + plan.developments.map((d) => block(`${d.entry.name.trim() || 'Development'} (${d.entry.kind === 'site' ? 'Build only' : 'No Build and Build'})`, landUses(d, results), list(d.warnings))).join('');
 }

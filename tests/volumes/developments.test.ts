@@ -181,10 +181,10 @@ describe('automatic shares', () => {
     developmentVolumes([development], [homes, hotel], 'AM', { studyYear, countYear: 2026 }, tables);
 
   it('takes both shares from the tables, internal capture first', () => {
-    // 25 of the shop's 100 trips in come from the flats. Pass-by is 20% of the 75 left.
-    const d = volumes(site([phase(2028, [shop(typed(100, 0, both)), flats])]), 2028).D!;
-    expect(d.NBT).toBe(-4); // 75 x 0.2 / 2 = 7.5 cars, half from each direction
-    expect(d.WBR).toBeCloseTo(75 * 0.6 + 3.75, 0);
+    // 25 of the shop's 100 trips in come from the flats. Pass-by is 20% of the 75 + 25 left, in and out together.
+    const d = volumes(site([phase(2028, [shop(typed(100, 25, both)), flats])]), 2028).D!;
+    expect(d.NBT).toBe(-5); // 100 x 0.2 / 2 = 10 cars, half from each direction
+    expect([d.NBR, d.SBL]).toEqual([38, 38]); // Half each of the 65 new trips in and the 10 cars: 37.5
   });
 
   it('captures more when a later phase opens', () => {
