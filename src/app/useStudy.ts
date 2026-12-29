@@ -14,8 +14,8 @@ export const newDevelopment = (kind: DevelopmentEntry['kind'], name: string): De
   routing: 'percent', gateways: {}, outside: '', driveways: {}, routes: [], passBy: {},
 });
 
-/** The study on the screen, which outlives an error in drawing it. */
-export const kept: { study: Study | null } = { study: null };
+/** The study on the screen and the steps to undo, which outlive an error in drawing it. */
+export const kept: { study: Study | null; past: Study[] } = { study: null, past: [] };
 
 interface History {
   study: Study;
@@ -70,10 +70,11 @@ export type Edit = (change: (study: Study) => Study, key?: string) => void;
 export function useStudy() {
   const [history, dispatch] = useReducer(reduce, null, (): History => {
     const study = kept.study ?? { ...newStudy(), developments: [newDevelopment('site', PROPOSED)] };
-    return { study, past: [], future: [], last: null, saved: kept.study ? newStudy() : study };
+    return { study, past: kept.past, future: [], last: null, saved: kept.study ? newStudy() : study };
   });
   const { study } = history;
   kept.study = study;
+  kept.past = history.past;
   const results = useMemo(() => calculate(study), [study]);
   const actions = useMemo(
     () => ({

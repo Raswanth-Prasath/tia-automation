@@ -9,11 +9,13 @@ import type { ReportFile, Study } from './study.ts';
 /** One report type for one scenario and period. Null when no intersection there needs it. */
 export type ReportStatus = { read: number; needed: number } | null;
 
-/** A turn lane with a limited length. */
+/** A turn lane with a limited length, or any lane at a stop. */
 export interface TurnLane {
   key: string;
   node: number;
   name: string;
+  /** The lane has a limited length. At stops the other lanes are listed too, because traffic waits in them. */
+  bay: boolean;
   /** Null when neither Synchro's network file nor its report has one. */
   storage: number | null;
   /** 95% queue by scenario key. */
@@ -140,7 +142,7 @@ function compare(pages: ReportPage[], file: ExportFile | undefined): { node: num
   return [...found.values()];
 }
 
-/** Every turn lane with a limited length, with its queues. */
+/** Every turn lane with a limited length and every lane with a queue at stops. */
 function turnLanes(study: Study, results: Results, scenarios: ScenarioResult[], nodes: IntersectionReport[]): TurnLane[] {
   const lanes = new Map<string, TurnLane>();
   for (const { node, scenarios: list } of nodes) {
@@ -159,9 +161,11 @@ function turnLanes(study: Study, results: Results, scenarios: ScenarioResult[], 
       }
       for (const m of result.movements) {
         // Where movements share a lane, the queue is listed once.
-        if ((!bays.has(m.name) && !m.storage) || (m.queueOf !== null && m.queueOf !== m.name)) continue;
+        const bay = bays.has(m.name) || !!m.storage;
+        if ((!bay && (result.control === 'signal' || m.queue95 === null)) || (m.queueOf !== null && m.queueOf !== m.name)) continue;
         const key = `${node} ${m.name}`;
-        const lane = lanes.get(key) ?? { key, node, name: m.name, storage: null, queues: {} };
+        const lane = lanes.get(key) ?? { key, node, name: m.name, bay, storage: null, queues: {} };
+        lane.bay ||= bay;
         lane.storage ??= bays.get(m.name) ?? (m.storage || null);
         lane.queues[result.scenario] = m.queue95;
         lanes.set(key, lane);

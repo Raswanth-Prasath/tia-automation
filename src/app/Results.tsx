@@ -194,12 +194,12 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
                 {table(312, shown, (
                   <>
                     <colgroup><col style={{ width: 232 }} /><col style={{ width: 80 }} />{shown.map((c) => <col key={c.key} />)}</colgroup>
-                    {head(<><th rowSpan={2}>Turn lane</th><th rowSpan={2} className="num">Storage</th></>, shown)}
+                    {head(<><th rowSpan={2}>Lane</th><th rowSpan={2} className="num">Storage</th></>, shown)}
                     <tbody>
                       {lanes.map((l) => (
                         <tr key={l.key}>
                           <th scope="row" className="clip"><span className="movement">{l.name}</span><span className="muted">{l.node} {nameOf(l.node)}</span></th>
-                          <td className={l.storage === null ? 'num bad' : 'num'}>{l.storage ?? 'Missing'}</td>
+                          <td className={l.bay && l.storage === null ? 'num bad' : 'num'}>{l.storage ?? (l.bay ? 'Missing' : '–')}</td>
                           {shown.map((c) => {
                             const q = l.queues[c.key];
                             const bad = long(q, l.storage);
