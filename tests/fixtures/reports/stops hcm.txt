@@ -1,0 +1,66 @@
+﻿HCM 7th TWSC	2030 Build PM
+3: Main St & Site Dr	01/15/2030
+
+
+
+Intersection                      		      	      	      	      	      	      
+Int Delay, s/veh                  		6.4   	      	      	      	      	      
+
+Movement                          		EBL   	EBR   	NBL   	NBT   	SBT   	SBR   
+Lane Configurations               		1     	1     	1     	2     	2>    	0     
+Traffic Vol, veh/h                		35    	60    	45    	640   	520   	25    
+Future Vol, veh/h                 		35    	60    	45    	640   	520   	25    
+Sign Control                      		Stop  	Stop  	Free  	Free  	Free  	Free  
+Storage Length                    		0     	75    	120   	-     	-     	-     
+
+Major/Minor                       		Minor2	      	Major1	      	Major2	      
+Conflicting Flow All              		980   	280   	560   	0     	-     	0     
+
+Approach                          		EB    	      	NB    	      	SB    	      
+HCM Ctrl Dly, s/v                 		133.27	      	0.61  	      	0     	      
+HCM LOS                           		F     	      	      	      	      	      
+
+Minor Lane/Major Mvmt             			NBL   	NBT   	EBLn1 	EBLn2 	SBT   	SBR   
+Capacity (veh/h)                  			980   	-     	40    	690   	-     	-     
+HCM Lane V/C Ratio                			0.05  	-     	0.951 	0.095 	-     	-     
+HCM Ctrl Dly (s/v)                			8.9   	-     	$ 343.4	10.7  	-     	-     
+HCM Lane LOS                      			A     	-     	F     	B     	-     	-     
+HCM 95th %tile Q(veh)             			0.2   	-     	3.7   	0.3   	-     	-     
+
+
+Made-up study	Synchro 12 Report
+Nobody	Page 0
+
+HCM 7th AWSC	2030 Build PM
+4: 3rd Ave & Park Rd	01/15/2030
+
+
+
+Intersection                      		      	      	      	      	      	      
+Intersection Delay, s/veh         		11.4  	      	      	      	      	      
+Intersection LOS                  		B     	      	      	      	      	      
+
+Movement                          		EBT   	EBR   	WBL   	WBT   	NBL   	NBR   
+Lane Configurations               		1>    	0     	0     	<1    	1>    	0     
+Traffic Vol, veh/h                		210   	30    	40    	180   	55    	70    
+Future Vol, veh/h                 		210   	30    	40    	180   	55    	70    
+Number of Lanes                   		1     	0     	0     	1     	1     	0     
+
+Approach                          		EB    	      	WB    	      	NB    	      
+Opposing Approach                 		WB    	      	EB    	      	      	      
+HCM Control Delay, s/veh          		12.6  	      	11.1  	      	9.8   	      
+HCM LOS                           		B     	      	B     	      	A     	      
+
+Lane                              			NBLn1 	EBLn1 	WBLn1 
+Vol Left, %                       			44%   	0%    	18%   
+Sign Control                      			Stop  	Stop  	Stop  
+Traffic Vol by Lane               			125   	240   	220   
+Degree of Util (X)                			.2    	.39   	.35   
+HCM Lane V/C Ratio                			0.201 	0.388 	0.352 
+HCM Control Delay, s/veh          			9.8   	12.6  	11.1  
+HCM Lane LOS                      			A     	B     	B     
+HCM 95th-tile Q                   			0.7   	1.8   	1.6   
+
+
+Made-up study	Synchro 12 Report
+Nobody	Page 0
