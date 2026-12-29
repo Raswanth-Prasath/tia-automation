@@ -184,7 +184,7 @@ describe('automatic shares', () => {
     // 25 of the shop's 100 trips in come from the flats. Pass-by is 20% of the 75 + 25 left, in and out together.
     const d = volumes(site([phase(2028, [shop(typed(100, 25, both)), flats])]), 2028).D!;
     expect(d.NBT).toBe(-5); // 100 x 0.2 / 2 = 10 cars, half from each direction
-    expect([d.NBR, d.SBL]).toEqual([38, 38]); // Half each of the 65 new trips in and the 10 cars: 37.5
+    expect([d.NBR, d.SBL]).toEqual([12, 64]); // 65 new trips in x 0.1 and x 0.9, and 5 cars each: 11.5 and 63.5
   });
 
   it('captures more when a later phase opens', () => {
