@@ -48,7 +48,7 @@ export function Distribution({ study, results, plan, edit, go, picked, start, sa
   const [kind, setKind] = useState<Kind>('in');
   const [tab, setTab] = useState<Tab>(start);
   const [view, setView] = useState<View>('both');
-  const height = useMapHeight(view === 'map' ? 280 : 540, 240, view === 'map' ? 900 : 360);
+  const height = useMapHeight(view === 'map' ? 280 : 540, 320, view === 'map' ? 900 : 360);
   const at = Math.max(study.developments.findIndex((d) => d.id === picked), 0);
   const development = study.developments[at];
   const network = plan.routes?.network;

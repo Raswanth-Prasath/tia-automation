@@ -1,7 +1,7 @@
 import { tabOf } from './routing.ts';
 import type { ExportFile, Plan, ScenarioResult, Step } from './scenarios.ts';
 import { cellKey, formatTime, slotKey, type Study } from './study.ts';
-import { fileHeader, type FileResult, locate, nodeName, readable, type Results, type SheetName } from './results.ts';
+import { fileHeader, type FileResult, groupRows, locate, rowsText, nodeName, readable, type Results, type SheetName } from './results.ts';
 import type { Reports } from './reports.ts';
 import type { Scope } from './scope.ts';
 
@@ -56,7 +56,10 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
   };
   const { network } = results;
 
-  for (const { entry, errors } of plan.developments) for (const e of errors) add('trips', e, { development: entry.id });
+  for (const { entry, errors, warnings } of plan.developments) {
+    for (const e of errors) add('trips', e, { development: entry.id });
+    for (const w of warnings) add('trips', w, { development: entry.id });
+  }
   if (plan.developments.length === 0) add('trips', 'No development');
   for (const { entry: d, landUses } of plan.developments) for (const { entry: u, outside } of landUses) {
     if (!outside || outside.confirmed) continue;
@@ -88,14 +91,16 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
 
   for (const f of study.networks) for (const e of results.networks.get(f.id)?.problems ?? []) add('setup', `${f.name}: ${e.message} (line ${e.line})`, { title: e.message, where: `${f.name}, line ${e.line}` });
 
-  for (const f of results.files) for (const p of f.problems) addProblem(f, p);
-  function addProblem(f: FileResult, p: FileResult['problems'][number]): void {
-    const at = locate(results, f, p);
-    const key = `${f.file.id} ${p.sheet} ${p.row} ${p.message}`;
-    if (!at) {
-      add('setup', key, { title: readable(network, 0, p.message), where: `${f.file.name}, ${p.sheet}${p.row === null ? '' : ` row ${p.row}`}` });
-      return;
+  for (const f of results.files) {
+    const loose = f.problems.filter((p) => !locate(results, f, p));
+    for (const p of f.problems) if (!loose.includes(p)) addProblem(f, p);
+    for (const { sheet, message, rows } of groupRows(loose)) {
+      add('setup', `${f.file.id} ${sheet} ${message}`, { title: readable(network, 0, message), where: `${f.file.name}, ${sheet}${rowsText(rows)}` });
     }
+  }
+  function addProblem(f: FileResult, p: FileResult['problems'][number]): void {
+    const at = locate(results, f, p)!;
+    const key = `${f.file.id} ${p.sheet} ${p.row} ${p.message}`;
     const slot = results.slots.get(slotKey(at.node, at.period))!;
     const row = slot.rows[p.sheet].find((r) => r.row === p.row)!;
     const where = `${nodeName(network, at.node)}, ${slot.period.name}`;
@@ -165,6 +170,10 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
 
   for (const r of plan.routing) for (const e of r.errors) add('distribution', `${r.development.name.trim() || 'Development'}: ${e}`, { development: r.development.id, tab: tabOf(e) });
   for (const e of plan.routeErrors) add('distribution', e, { tab: tabOf(e) });
+  // These intersections are in no file, so trips that pass them would be lost without a sign.
+  for (const node of plan.area.leftOut.filter((n) => plan.routing.some((r) => r.routes.some((x) => x.nodes.includes(n))))) {
+    add('distribution', `Intersection ${node} has development trips but no volumes in the files`, { where: 'It has no count, and its volumes can\'t be found from adjacent intersections' });
+  }
 
   // A rate that is missing can't be confirmed yet, so that waits.
   const unfinished = new Set(future.years.filter((y) => y.errors.length > 0).map((y) => `${y.entry.year.trim()}: growth rate not confirmed`));

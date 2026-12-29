@@ -43,7 +43,7 @@ describe('growth to a future year', () => {
     [{ year: '' }, 'year missing'],
     [{ year: '2029' }, 'year must not be before 2030'],
     [{ rate: '' }, 'growth rate missing'],
-    [{ rate: '2%' }, 'growth rate missing'],
+    [{ rate: 'two' }, 'growth rate: "two" is not a number'],
     [{ rate: '150' }, 'growth rate must be under 100%'],
     [{ network: null }, 'Synchro network not assigned'],
   ])('lists what is wrong with %j', (change, message) => {

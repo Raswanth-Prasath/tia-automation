@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fillCountTemplate, type TemplateProblem } from '../counts/template.ts';
 import { writeXlsx } from '../files/xlsx.ts';
-import { blankCells, type FileResult, locate, nodeName, periodWindow, readable, type Results } from '../study/results.ts';
+import { blankCells, type FileResult, groupRows, locate, nodeName, periodWindow, readable, replaceCount, type Results, rowsText } from '../study/results.ts';
 import { addNetworks, removeNetwork, setExisting } from '../study/networks.ts';
 import type { CountFile, Study } from '../study/study.ts';
 import { formatTime, slotKey } from '../study/study.ts';
@@ -41,6 +41,18 @@ export function Setup({ study, results, edit, say, go }: Props) {
       setOpenFile((counts[0] ?? networks[0])!.id);
     }
     say(failed.join('  |  '));
+  };
+  const replace = async (id: string, [picked]: File[]) => {
+    if (!picked) return;
+    try {
+      const upload = await readUpload(picked);
+      if (!('count' in upload)) throw new Error('Not a count template (.xlsx)');
+      const { dropped } = replaceCount(study, id, upload.count);
+      edit((s) => replaceCount(s, id, upload.count).study);
+      say(dropped === 0 ? `${picked.name} replaced the old counts` : `${picked.name} replaced the old counts. ${plural(dropped, 'correction')} removed, because the new file has other values there`);
+    } catch (error) {
+      say(`${picked.name}: ${(error as Error).message}`);
+    }
   };
   const removeCount = (id: string) =>
     edit((s) => ({
@@ -101,7 +113,7 @@ export function Setup({ study, results, edit, say, go }: Props) {
                 <FileRow key={f.file.id} id={f.file.id} name={f.file.name} open={openFile === f.file.id} toggle={setOpenFile}
                   about={plural(f.intids.length, 'intersection')} errors={f.problems.length + (f.file.trucksIncluded === null ? 1 : 0)}
                   remove={() => { if (window.confirm(`Remove ${f.file.name} and its corrections?`)) removeCount(f.file.id); }}>
-                  <CountDetails f={f} results={results} edit={edit} go={go} setFile={setFile} />
+                  <CountDetails f={f} results={results} edit={edit} go={go} setFile={setFile} replace={(files) => void replace(f.file.id, files)} />
                 </FileRow>
               ))}
             </div>
@@ -164,7 +176,7 @@ function Template({ results, say }: { results: Results; say: Props['say'] }) {
     const periods = hours === 'day' ? [{ start: 0, end: 1440 }] : windows.filter((w) => typeof w !== 'string');
     if (periods.length === 0) return say('No peak period selected');
     try {
-      download('Traffic count template.xlsx', writeXlsx(fillCountTemplate({ dates: [date], periods, nodes })) as BlobPart, XLSX);
+      download('Traffic count template.xlsx', writeXlsx(fillCountTemplate({ dates: [date], periods, nodes, network: results.network })) as BlobPart, XLSX);
       say('');
     } catch (error) {
       say((error as Error).message);
@@ -215,14 +227,19 @@ function FileRow({ id, name, about, errors, open, toggle, remove, children }: {
   );
 }
 
-function CountDetails({ f, results, edit, go, setFile }: {
+function CountDetails({ f, results, edit, go, setFile, replace }: {
   f: FileResult;
   results: Results;
   edit: Edit;
   go: Props['go'];
   setFile: (id: string, change: Partial<CountFile>) => void;
+  replace: (files: File[]) => void;
 }) {
   const answer = f.file.trucksIncluded;
+  // The same problem on many rows is one line. A problem on one row has its own link or button.
+  const groups = groupRows(f.problems);
+  const single = f.problems.filter((p) => groups.some((g) => g.rows.length < 4 && g.sheet === p.sheet && g.message === p.message));
+  const many = groups.filter((g) => g.rows.length >= 4);
   return (
     <>
       <div className="row">
@@ -234,13 +251,15 @@ function CountDetails({ f, results, edit, go, setFile }: {
             <option value="true">Includes trucks</option>
           </select>
         </Field>
+        <Drop accept=".xlsx" button="Replace file" add={replace} />
       </div>
       {f.problems.length > 0 && (
         <>
           <h3>Errors</h3>
           <ul className="problems">
-            {f.problems.slice(0, 100).map((p, i) => <ProblemRow key={i} f={f} p={p} results={results} edit={edit} go={go} />)}
-            {f.problems.length > 100 && <li>{f.problems.length - 100} more</li>}
+            {many.map((g) => <li key={`${g.sheet} ${g.message}`}>{g.sheet}{rowsText(g.rows)}: {readable(results.network, 0, g.message)}</li>)}
+            {single.slice(0, 100).map((p, i) => <ProblemRow key={i} f={f} p={p} results={results} edit={edit} go={go} />)}
+            {single.length > 100 && <li>{single.length - 100} more</li>}
           </ul>
         </>
       )}
@@ -317,8 +336,10 @@ function Locations({ results, setFile }: { results: Results; setFile: (id: strin
   );
 }
 
-/** Where a movement goes, such as "EBL2 to Main St (12)", because two turns to one side have similar names. */
+/** Where a movement goes, such as "EBL2 to Main St (12)", or where an approach comes from, such as "NE from Main St (12)". */
 function towards(results: Results, node: number, name: string): string {
+  const leg = results.network?.legs.find((l) => l.node === node && l.direction === name);
+  if (leg) return `${name} from ${leg.street.trim() ? `${leg.street.trim()} (${leg.neighbor})` : `node ${leg.neighbor}`}`;
   const to = results.network?.movements.find((m) => m.node === node && m.name === name)?.to;
   if (to === undefined) return name;
   const street = results.network?.legs.find((l) => l.node === node && l.neighbor === to)?.street.trim();

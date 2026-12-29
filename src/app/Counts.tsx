@@ -187,6 +187,7 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
         <Segments label="Period" value={slot.period.id} onPick={(id) => setPlace({ ...place, period: id, cell: null })} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
         <Segments label="Sheet" value={sheet} onPick={(s) => setPlace({ ...place, sheet: s, cell: null })} options={SHEETS.map((s) => ({ id: s, text: s }))} />
         <strong>{slot.peak === null ? 'No peak hour' : `${formatTime(slot.peak)} to ${formatTime(slot.peak + 60)}`}</strong>
+        {slot.peakAtEdge && <span className="notice">Peak hour is the {slot.peakAtEdge} hour counted. The real one can be {slot.peakAtEdge === 'first' ? 'earlier' : 'later'}</span>}
         {slot.dates.length === 1 && <span className="muted">{slot.date}</span>}
       </div>
       {slot.errors.length > 0 && <ul className="problems">{slot.errors.map((e) => <li key={e}>{e}</li>)}</ul>}

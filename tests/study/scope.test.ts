@@ -22,7 +22,7 @@ describe('scope', () => {
     expect(after.scopeNodes).toEqual(['1']);
     expect(after.typedIntersections.map((t) => t.name)).toEqual(['Nowhere Rd', 'New driveway']);
     // The new driveway isn't expected in the existing network.
-    expect(run(after).scope.errors.filter((e) => /not found/.test(e))).toEqual([`Nowhere Rd not found in ${networkFile().name}`]);
+    expect(run(after).scope.errors.filter((e) => /not found in grid/.test(e))).toEqual([`Nowhere Rd not found in ${networkFile().name}`]);
   });
 
   it('moves the years after opening with the opening year, until one is typed', () => {

@@ -18,7 +18,6 @@ The only list of features for this software.
 - Map view: one volume label for each movement, such as `AM (Mid-Day) [PM] {Saturday}`, with each peak period switched on or off. Sunday and school peak marks to confirm.
 - Lanes view, read only: one intersection drawn from the loaded Synchro file, with lanes, storage, taper, speed and signal or stop control. Missing values are flagged.
 - Diverted trips: cars already on nearby roads that change route to visit the site, handled apart from pass-by.
-- Calculation report for the study appendix: every input with its source, and each step from counts to scenario volumes, so an engineer can check it by hand. Readable, aligned tables. The user picks Letter or A4, and portrait or landscape.
 - SIDRA export: write each scenario's volumes into SIDRA's own VOLUMES Excel Utility, one intersection at a time. Import into SIDRA not tested yet.
 
 ## v1 (build in this order)
@@ -33,9 +32,10 @@ The only list of features for this software.
 | 7 | Write merge files: one per scenario and peak hour, chosen records only | File merges into Synchro with no manual edits | Written: volume, PHF, truck % and pedestrians. U-turns join the left turn if it has a lane. Without one, counted U-turns go to the through movement and are listed, and other U-turns stop the file. Matches one workbook on every scenario, except counted U-turns on approaches without that lane. Merged into Synchro 12 once, and every value landed |
 | 8 | Out-of-date tracking | Changing an input flags only the files whose volumes changed | Written on the Export screen, by comparing each file with the last export |
 | 9 | Checks, each year against its own network | No check compares a future year with today's network | Not started |
-| 10 | Read Synchro .txt reports: LOS, delay, 95% queue. Signals need two reports: HCM 7th and Lanes, Volumes, Timings (HCM has no 95% queue) | Every value matches the report it came from; an unreadable or missing intersection stops the import | First reader works on signal and two-way stop samples, not in this repository yet. Needs all-way stop and roundabout samples |
-| 10b | One method per intersection: HCM 7th where every scenario has it, otherwise Synchro's own delay and LOS for all scenarios. No note needed in the report; the tool still shows which was used | No Build and Build never mix methods at one intersection | First version works, not in this repository yet |
+| 10 | Read Synchro .txt reports: LOS, delay, 95% queue. Signals need two reports: HCM 7th and Lanes, Volumes, Timings (HCM has no 95% queue) | Every value matches the report it came from; an unreadable or missing intersection stops the import | Reader written, not on a screen yet. Matches every value of the signal and two-way stop samples. All-way stops follow the row names of a published report and need a real `.txt` sample. Roundabouts are not read and stop the import |
+| 10b | One method per intersection: HCM 7th where every scenario has it, otherwise Synchro's own delay and LOS for all scenarios. No note needed in the report; the tool still shows which was used | No Build and Build never mix methods at one intersection | Written with the reader, not on a screen yet |
 | 11 | Simple UI with a Table / Map switch (only after #4 passes) | A full study runs without touching code | Written: To do (every open problem in one place, fixed there where possible, with the number of files it blocks), Trip generation, Scope (study intersections, study years, agency limits, counts to order), Setup, Counts, Growth and PHF, Trip distribution, Volumes, Export (merge checklist, improvement scenarios). Rules in `DESIGN.md`. Still to build: Results and the read-only Lanes view. Not in the screens: automatic pass-by and internal capture, balancing, rounding to 5, construction traffic |
+| 12 | Calculation report for the study appendix: every input with its source, and each step from counts to scenario volumes. Readable, aligned tables. The user picks Letter or A4, and portrait or landscape | An engineer can check every volume by hand from the report alone | Not started |
 
 ## Next, right after v1
 - **Compare with Synchro:** export a scenario after merging and confirm the volumes landed in the right one.
@@ -74,4 +74,3 @@ The only list of features for this software.
 
 ## Done
 - Tested that Synchro can open a network written by the tool (Dec 22, 2026)
-- First Synchro .txt report reader: signals and two-way stops, not in this repository yet (Dec 22, 2026)

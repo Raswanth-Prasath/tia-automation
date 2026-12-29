@@ -216,21 +216,23 @@ describe('approaches with another name in Synchro', () => {
     return { ...file, sheets };
   };
 
+  // An approach with the same name can be another road, so EB and WB are picked too.
+  const MATCHED = { '1|NE': 'NB', '1|SW': 'SB', '1|EB': 'EB', '1|WB': 'WB' };
   it('are asked for, and nothing is calculated there until they are matched', () => {
     const { files, slots } = calculate(study({ countFiles: [skewed({})] }));
     expect(files[0]!.names.map((n) => [n.intid, n.column, n.value, [...n.options].sort()])).toEqual([
-      [1, 'EB', 'EB', ['EB', 'NB', 'SB']],
-      [1, 'WB', 'WB', ['NB', 'SB', 'WB']],
-      [1, 'NE', null, ['NB', 'SB']],
-      [1, 'SW', null, ['NB', 'SB']],
+      [1, 'EB', null, ['EB', 'NB', 'SB', 'WB']],
+      [1, 'WB', null, ['EB', 'NB', 'SB', 'WB']],
+      [1, 'NE', null, ['EB', 'NB', 'SB', 'WB']],
+      [1, 'SW', null, ['EB', 'NB', 'SB', 'WB']],
     ]);
-    expect(files[0]!.problems.map((p) => p.message)).toEqual(['NE, SW at intersection 1 have no Synchro name yet. Match under Count locations']);
+    expect(files[0]!.problems.map((p) => p.message)).toEqual(['EB, WB, NE, SW at intersection 1 have no Synchro name yet. Match under Count locations']);
     expect(slots.get('1|am')!.volumes).toBeNull();
   });
 
   it('give the same results as counts with Synchro’s names once matched', () => {
     const plain = calculate(study());
-    const matched = calculate(study({ countFiles: [skewed({ '1|NE': 'NB', '1|SW': 'SB' })] }));
+    const matched = calculate(study({ countFiles: [skewed(MATCHED)] }));
     expect(matched.files[0]!.problems).toEqual([]);
     for (const [key, s] of plain.slots) {
       expect(matched.slots.get(key)!.volumes).toEqual(s.volumes);
@@ -250,7 +252,7 @@ describe('approaches with another name in Synchro', () => {
   });
 
   it('keep corrections on the column of the file', () => {
-    const file = skewed({ '1|NE': 'NB', '1|SW': 'SB' });
+    const file = skewed(MATCHED);
     expect(fileHeader(file, 'Vehicles', 5, 'NBL')).toBe('NEL');
     expect(fileHeader(file, 'Vehicles', 12, 'NBL')).toBe('NBL'); // node 2 keeps its names
     expect(fileValue(file, 'Vehicles', 5, 'NEL')).toBe(23);

@@ -10,7 +10,7 @@ import { fillUncounted } from '../volumes/uncounted.ts';
 import { addVolumes, mapVolumes, negativeVolumes, type Volumes } from '../volumes/volumes.ts';
 import { type Area, type AreaNetwork, findArea } from './area.ts';
 import { isWholePercent, number, percent, type Scenario, yearOf, type YearResult } from './future.ts';
-import { movementName, type Results } from './results.ts';
+import { laterFactors, movementName, type Results } from './results.ts';
 import { developmentRoutes, type DevelopmentRoutes, reroute, routeArea } from './routing.ts';
 import { type NetworkFile, type Period, type RestrictionEntry, slotKey, type Study } from './study.ts';
 import { type DevelopmentResult, readDevelopment } from './trips.ts';
@@ -86,6 +86,7 @@ export interface ScenarioResult {
   errors: Issue[];
 }
 
+const UNCOUNTED_SETTINGS = 'Intersections without a count: enter PHF from 0.25 to 1 and a whole heavy vehicle %';
 export const scenarioKey = (scenario: Scenario, period: Period): string => `${scenario.year} ${scenario.kind}${scenario.improvement ? ` ${scenario.improvement}` : ''}|${period.id}`;
 const minus = (a: Volumes, b: Volumes): Volumes => addVolumes(a, mapVolumes(b, (v) => -v));
 
@@ -119,7 +120,7 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
   const truckPercent = percent(study.uncountedTrucks);
   const settings = phf !== null && phf >= 0.25 && phf <= 1 && truckPercent !== null && isWholePercent(truckPercent)
     ? { phf, truckPercent } : null;
-  if (!settings && here.intersections.some((i) => !i.counted)) add('growth', ['Intersections without a count: enter PHF from 0.25 to 1 and a whole heavy vehicle %']);
+  if (!settings && here.intersections.some((i) => !i.counted)) add('growth', [UNCOUNTED_SETTINGS]);
   for (const { id, movements, counted } of here.intersections) {
     if (!counted) {
       if (settings) factors[id] = uncountedFactors(movements.filter((m) => m.turn !== 'uturn'), settings);
@@ -131,7 +132,14 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
     add('counts', (slot?.errors ?? ['no count']).map((e) => `Intersection ${id}, ${period.name}: ${e}`), Number(id));
     if (slot && !slot.checked) add('counts', [`Intersection ${id}, ${period.name}: counts not checked`], Number(id));
     if (!volumes || !slot) continue;
-    factors[id] = slot.factors ?? [];
+    factors[id] = [...(slot.factors ?? [])];
+    const later = movements.filter((m) => m.turn !== 'uturn' && area.opensLater.has(`${id} ${m.id}`));
+    // An approach that opens later has no count at all, like a new driveway.
+    const isCounted = (m: (typeof later)[number]) => slot.movements.some((x) => x.from === m.from);
+    const onNew = later.filter((m) => !isCounted(m));
+    factors[id].push(...laterFactors(study, slot, later.filter(isCounted)));
+    if (settings) factors[id].push(...uncountedFactors(onNew, settings));
+    else if (onNew.length > 0) add('growth', [UNCOUNTED_SETTINGS]);
     existing[id] = { ...volumes };
     for (const m of movements) {
       if (existing[id][m.id] !== undefined) continue;

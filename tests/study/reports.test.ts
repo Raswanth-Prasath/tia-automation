@@ -4,7 +4,7 @@ import { findToDo } from '../../src/study/todo.ts';
 import { findScope } from '../../src/study/scope.ts';
 import type { ReportFile, Study } from '../../src/study/study.ts';
 import { reportsFor } from './reportText.ts';
-import { run } from './run.ts';
+import { run } from './build.ts';
 
 const base = run();
 type Options = Parameters<typeof reportsFor>[3];

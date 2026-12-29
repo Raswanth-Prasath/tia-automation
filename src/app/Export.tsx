@@ -1,11 +1,14 @@
 import { zipSync } from 'fflate';
 import { useState } from 'react';
 import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
+import type { MergeRecord } from '../synchro/merge.ts';
 import type { ExportFile, Issue } from '../study/scenarios.ts';
 import type { Improvement, Study } from '../study/study.ts';
 import { Cross, download, Field, Issues, Title } from './parts.tsx';
 import type { Go, Outcome } from './place.ts';
 import type { Edit } from './useStudy.ts';
+
+const RECORD: Record<MergeRecord, string> = { Volume: 'Volume', PHF: 'PHF', HeavyVehicles: 'HV %', Peds: 'Peds' };
 
 /** A volume to look up in Synchro after the merge: the largest one of the first counted intersection. */
 function checkOf({ result }: ExportFile, outcome: Outcome): { name: string; node: string; volume: number } | null {
@@ -45,6 +48,8 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
   };
   const check = on && checkOf(on, outcome);
   const blocked = scenarios.length - ready.length;
+  const closed = [...new Set(ready.flatMap((f) => f.file.closedLanes.map((c) =>
+    `${c.movement} at ${c.node}: Synchro has 0 lanes ${c.side === 'arriving' ? 'from' : 'to'} node ${c.neighbor}. Merging the volume can add a lane`)))];
 
   return (
     <main className="screen">
@@ -71,6 +76,7 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
             </table>
           </div>
         )}
+        {closed.length > 0 && <ul className="problems">{closed.map((c) => <li key={c}>{c}</li>)}</ul>}
         {blocked > 0 && (
           <div className="row middle"><strong>{blocked} {blocked === 1 ? 'file' : 'files'} blocked</strong><button type="button" onClick={() => go('todo')}>Open to-do list</button></div>
         )}
@@ -94,6 +100,10 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
           {on.file.movedUturns.length > 0 && (
             <><h3>U-turns added to through</h3><span className="muted">No left turn lane in Synchro</span>
               <ul className="list">{on.file.movedUturns.map((u) => <li key={`${u.node} ${u.uturn}`}>{nameAt(on, u.node, u.uturn)} at {u.node}: {u.volume} to {u.to}</li>)}</ul></>
+          )}
+          {on.file.kept.length > 0 && (
+            <><h3>Not changed in Synchro</h3>
+              <ul className="list">{on.file.kept.map((k) => <li key={`${k.node} ${k.record}`}>{RECORD[k.record]} at {k.node}: {k.movements.join(', ')}</li>)}</ul></>
           )}
           {on.file.nodesLeftOut.length > 0 && <><h3>Not in this file</h3><span>{on.file.nodesLeftOut.map((n) => `${n} ${nodeName(results.network, n)}`).join(', ')}: no count. Synchro keeps its volumes.</span></>}
         </div></aside>

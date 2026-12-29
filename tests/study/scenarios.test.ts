@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { calculate } from '../../src/study/results.ts';
 import { findFiles, findPlan, findScenarios } from '../../src/study/scenarios.ts';
-import type { LandUseEntry, RestrictionEntry, Study } from '../../src/study/study.ts';
+import type { DevelopmentEntry, FutureYear, LandUseEntry, NetworkFile, RestrictionEntry, Study } from '../../src/study/study.ts';
+import { landUse, run, site, withDriveway, year } from './build.ts';
 import { networkFile, NODES } from './fixture.ts';
-import { landUse, run, site, withDriveway, year } from './run.ts';
 
 describe('scenario volumes', () => {
   it('add the site to Build only, on the shortest routes', () => {
@@ -25,6 +25,15 @@ describe('scenario volumes', () => {
     const into = (node: string, to: string) => Object.entries(volumes[node]!).filter(([m]) => m.endsWith(`>${to}`)).reduce((n, [, v]) => n + v, 0);
     expect(volumes['3']!['1>2']).toBe(into('1', '2'));
     expect(volumes['3']!['2>1']).toBe(into('2', '1'));
+  });
+
+  it('keep an approach that a new driveway and another name in Synchro both changed', () => {
+    // Intersection 2 has its west leg as SE in the later network, and its neighbor there is now driveway 3.
+    const file = withDriveway();
+    const renamed = { ...file, text: file.text.replace(/RECORDNAME,INTID,NB,SB,EB,WB/, 'RECORDNAME,INTID,NB,SB,SE,WB').replace(/EB([LTR]),/g, 'SE$1,') };
+    const { plan, at } = run({ networks: [networkFile(), renamed] });
+    expect(plan.area.problems).toEqual([]);
+    expect(at('no build').volumes['2']).toEqual(run().at('no build').volumes['2']);
   });
 
   it('put other developments in No Build, from the year they open', () => {

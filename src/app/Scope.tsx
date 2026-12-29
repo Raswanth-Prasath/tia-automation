@@ -64,7 +64,7 @@ export function Scope({ study, results, scope, edit, say, go }: Props) {
                         <input type="text" inputMode="numeric" aria-label="Existing, year" value={study.countYear ?? results.future.countYear ?? ''}
                           onChange={(e) => edit((s) => ({ ...s, countYear: e.target.value }), 'count year')} />
                       </td>
-                      <td>{scope.otherDates.length > 0 ? <span className="notice">Counts are dated {scope.otherDates.join(' and ')}</span> : 'Existing'}</td><td className="num">{results.future.countYear === null ? '–' : periods.length}</td><td />
+                      <td className={scope.otherDates.length > 0 ? 'bad' : ''}>Existing{scope.otherDates.length > 0 && `. Counts are dated ${scope.otherDates.join(' and ')}`}</td><td className="num">{results.future.countYear === null ? '–' : periods.length}</td><td />
                     </tr>
                     {study.futureYears.map((y) => {
                       const mine = scenarios.filter((s) => s.kind !== 'existing' && s.year === yearOf(y.year));

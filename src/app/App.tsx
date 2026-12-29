@@ -8,7 +8,7 @@ import { Counts } from './Counts.tsx';
 import { Distribution } from './Distribution.tsx';
 import { Export } from './Export.tsx';
 import { Growth } from './Growth.tsx';
-import { type Go, NO_PLACE, type Place } from './place.ts';
+import { type Go, NO_PLACE, type Outcome, type Place } from './place.ts';
 import { downloadStudy } from './parts.tsx';
 import { findReports } from '../study/reports.ts';
 import { Results } from './Results.tsx';
@@ -19,6 +19,15 @@ import { ToDo } from './ToDo.tsx';
 import { Trips } from './Trips.tsx';
 import { useSettled, useStudy } from './useStudy.ts';
 import { Volumes } from './Volumes.tsx';
+
+/** The volumes, files and to-do list, which take the longest. */
+function finish(base: Pick<Outcome, 'study' | 'results' | 'plan' | 'scope'>): Outcome {
+  const { study, results, plan, scope } = base;
+  const scenarios = findScenarios(study, results, plan);
+  const files = findFiles(study, results, plan, scenarios);
+  const reports = findReports(study, results, plan, scenarios, files);
+  return { ...base, scenarios, files, reports, toDo: findToDo(study, results, plan, scope, scenarios, files, reports) };
+}
 
 export function App() {
   const { study, results, edit, undo, redo, open, markSaved, canUndo, unsaved } = useStudy();
@@ -31,12 +40,7 @@ export function App() {
   const scope = useMemo(() => findScope(late.study, late.results, plan.developments), [late, plan]);
   // The files take the longest, so they wait for a pause in the typing.
   const settled = useSettled(useMemo(() => ({ ...late, plan, scope }), [late, plan, scope]), 250);
-  const outcome = useMemo(() => {
-    const scenarios = findScenarios(settled.study, settled.results, settled.plan);
-    const files = findFiles(settled.study, settled.results, settled.plan, scenarios);
-    const reports = findReports(settled.study, settled.results, settled.plan, scenarios, files);
-    return { ...settled, scenarios, files, reports, toDo: findToDo(settled.study, settled.results, settled.plan, settled.scope, scenarios, files, reports) };
-  }, [settled]);
+  const outcome = useMemo(() => finish(settled), [settled]);
   const saving = useRef(() => {});
   const openInput = useRef<HTMLInputElement>(null);
 
@@ -77,7 +81,13 @@ export function App() {
     try {
       const opened = openStudy(await file.text());
       // A damaged study must fail here, while the current one is still open.
-      calculate(opened);
+      try {
+        const checked = calculate(opened);
+        const itsPlan = findPlan(opened, checked);
+        finish({ study: opened, results: checked, plan: itsPlan, scope: findScope(opened, checked, itsPlan.developments) });
+      } catch (error) {
+        throw new Error(`The saved study is damaged (${(error as Error).message})`);
+      }
       open(opened);
       setPlace(NO_PLACE);
       window.scrollTo(0, 0);
