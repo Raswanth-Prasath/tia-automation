@@ -45,6 +45,9 @@ export interface Correction {
 
 export interface FutureYear {
   id: string;
+  name: string;
+  /** Years after opening, 0 for the opening year itself. Null for a year typed on its own. */
+  after: number | null;
   /** As typed, such as 2030. */
   year: string;
   /** As typed, in percent a year. */
@@ -52,7 +55,7 @@ export interface FutureYear {
   method: Growth['method'];
   source: string;
   network: string | null;
-  /** The year and rate as they were when the engineer confirmed them. */
+  /** The rate as it was when the engineer confirmed it. */
   confirmed: string;
 }
 
@@ -78,6 +81,11 @@ export interface LandUseEntry {
   /** Percent of the trips already on the road when traffic was counted. Asked only when it opened in the count year. */
   alreadyCounted: string;
   source: string;
+  /** As typed. Used only to compare with the agency's limits. */
+  daily: string;
+  /** Whether internal capture and pass-by are already taken off the typed trips. */
+  net: boolean;
+  passByInput: 'trips' | 'percent';
   /** By period id. */
   trips: Record<string, TripEntry>;
   /** What the trips were worked out from, when they came from the ITE file. */
@@ -98,10 +106,8 @@ export interface DevelopmentEntry {
   name: string;
   /** The site is only in Build. Other developments are in No Build too. */
   kind: 'site' | 'other';
-  /** Whether internal capture and pass-by are already taken off the typed trips. */
-  net: boolean;
+  /** Whether internal capture is typed. */
   capture: boolean;
-  passByInput: 'trips' | 'percent';
   landUses: LandUseEntry[];
   /** Whether routes come from the percentages by road, or are drawn one by one. */
   routing: 'percent' | 'routes';
@@ -127,10 +133,37 @@ export interface RestrictionEntry {
   year: string;
 }
 
+/** An intersection of the study that was typed, because it is not in the Synchro file or there is no file yet. */
+export interface TypedIntersection {
+  id: string;
+  name: string;
+  /** False for a new intersection or driveway. */
+  counted: boolean;
+}
+
+/** The agency's rules for the type of study. */
+export interface Agency {
+  name: string;
+  /** Peak hour trips after or before internal capture and pass-by, or daily trips. */
+  basis: 'new' | 'gross' | 'day';
+  /** As typed. A study type applies from this number of trips. */
+  limits: { id: string; from: string; type: string }[];
+  /** The type the engineer chose. Empty takes the one from the limits. */
+  type: string;
+}
+
+/** The Build volumes of a year on another network, such as one with a new turn lane. */
+export interface Improvement {
+  id: string;
+  /** The id of the future year. */
+  year: string;
+  network: string | null;
+}
+
 /** Everything the engineer entered. Results are always calculated again from it. */
 export interface Study {
   format: 'tia-study';
-  version: 3;
+  version: 4;
   name: string;
   periods: Period[];
   peakHour: 'common' | 'own';
@@ -172,6 +205,15 @@ export interface Study {
   restrictions: RestrictionEntry[];
   /** By scenario and period: the file as it was when the engineer exported it. */
   exported: Record<string, string>;
+  /** Node numbers of the existing network that are in the study. */
+  scopeNodes: string[];
+  typedIntersections: TypedIntersection[];
+  agency: Agency;
+  /** The scope as it was when the agency agreed. */
+  scopeAgreed: string;
+  /** By scenario and period: the file as it was when the engineer merged it in Synchro. */
+  merged: Record<string, string>;
+  improvements: Improvement[];
 }
 
 const period = (id: string, name: string, day: Day, start: string, end: string, used: boolean): Period => ({
@@ -180,7 +222,7 @@ const period = (id: string, name: string, day: Day, start: string, end: string, 
 
 export const newStudy = (): Study => ({
   format: 'tia-study',
-  version: 3,
+  version: 4,
   name: '',
   periods: [
     period('am', 'AM', 'Weekday', '7:00 AM', '9:00 AM', true),
@@ -214,6 +256,12 @@ export const newStudy = (): Study => ({
   uncountedTrucks: '2',
   restrictions: [],
   exported: {},
+  scopeNodes: [],
+  typedIntersections: [],
+  agency: { name: '', basis: 'new', limits: [], type: '' },
+  scopeAgreed: '',
+  merged: {},
+  improvements: [],
 });
 
 /** One cell of a count file. The row is the row in the sheet, counted from 1. */
@@ -243,21 +291,40 @@ export const saveStudy = (study: Study): string => JSON.stringify(study);
 const ADDED = {
   2: ['settingsConfirmed', 'countYear', 'futureYears', 'heldNode', 'roundUp'],
   3: ['developments', 'routeNetwork', 'uncountedPhf', 'uncountedTrucks', 'restrictions', 'exported'],
+  4: ['scopeNodes', 'typedIntersections', 'agency', 'scopeAgreed', 'merged', 'improvements'],
 } as const;
 
 function upgrade(study: Record<string, unknown>): Record<string, unknown> {
-  if (study.version !== 1 && study.version !== 2) return study;
+  const version = study.version;
+  if (version !== 1 && version !== 2 && version !== 3) return study;
   const blank = newStudy();
-  const added = study.version === 1 ? [...ADDED[2], ...ADDED[3]] : ADDED[3];
+  const added = ([2, 3, 4] as const).filter((v) => v > version).flatMap((v): readonly (keyof Study)[] => ADDED[v]);
   // Version 1 kept two settings as numbers.
   const text = (value: unknown) => (typeof value === 'number' ? String(value) : value);
-  return {
+  const upgraded = {
     ...Object.fromEntries(added.map((key) => [key, blank[key]])),
     ...study,
     cutoff: text(study.cutoff),
     defaultTruckPercent: text(study.defaultTruckPercent),
-    version: 3,
+    version: 4,
+  } as unknown as Study;
+  if (!Array.isArray(upgraded.futureYears) || !Array.isArray(upgraded.developments)) return upgraded as unknown as Record<string, unknown>;
+  return {
+    ...upgraded,
+    futureYears: upgraded.futureYears.map((y) => ({ ...y, name: '', after: null, confirmed: withoutYear(y.confirmed) })),
+    // Two settings of a development now belong to each land use, and the site has the name that the screens use.
+    developments: upgraded.developments.map((d) => {
+      const { net, passByInput, ...rest } = d as DevelopmentEntry & Pick<LandUseEntry, 'net' | 'passByInput'>;
+      return { ...rest, name: d.kind === 'site' && d.name === 'Site' ? 'Proposed development' : d.name, landUses: rest.landUses.map((u) => ({ ...u, daily: '', net, passByInput })) };
+    }),
   };
+}
+
+/** A confirmed rate as version 3 saved it, with the years it was for. Now only the rate has to stay the same. */
+function withoutYear(confirmed: string): string {
+  if (confirmed === '') return '';
+  const [, , percent, method] = JSON.parse(confirmed) as unknown[];
+  return JSON.stringify([percent, method]);
 }
 
 /** Reads a saved study. Anything that is not a study of this version is refused, not repaired. */
@@ -270,7 +337,7 @@ export function openStudy(text: string): Study {
   }
   if ((data as Study | null)?.format !== 'tia-study') throw new Error('This is not a saved study');
   const study = upgrade(data as Record<string, unknown>) as unknown as Study;
-  if (study.version !== 3) throw new Error('This study was saved by another version of the tool');
+  if (study.version !== 4) throw new Error('This study was saved by another version of the tool');
   for (const [key, value] of Object.entries(newStudy())) {
     const found = (study as unknown as Record<string, unknown>)[key];
     const same = value === null

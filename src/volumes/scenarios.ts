@@ -19,7 +19,8 @@ export function constructionVolumes(traffic: ConstructionTraffic): { workers: Vo
   const assign = (trips: InOut, routes: Distribution): Volumes => {
     const problems = distributionProblems(routes);
     if (problems.length > 0) throw new Error(`Distribution ${routes.id}: ${problems.join('. ')}`);
-    return roundVolumes(assignTrips({ newTrips: trips, passByCars: 0 }, movementShares(routes)));
+    const parts = assignTrips({ newTrips: trips, passByCars: 0 }, movementShares(routes));
+    return roundVolumes(addVolumes(parts.in, parts.out));
   };
   return {
     workers: assign(traffic.workers, traffic.workerRoutes),

@@ -1,17 +1,36 @@
 import { zipSync } from 'fflate';
 import { useState } from 'react';
-import { type ExportFile, type Issue, scenarioKey } from '../study/scenarios.ts';
-import { movementName, type Results } from '../study/results.ts';
-import type { Study } from '../study/study.ts';
-import { download, Issues } from './parts.tsx';
+import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
+import type { ExportFile, Issue } from '../study/scenarios.ts';
+import type { Improvement, Study } from '../study/study.ts';
+import { Cross, download, Field, Issues, Title } from './parts.tsx';
+import type { Go, Outcome } from './place.ts';
 import type { Edit } from './useStudy.ts';
 
-export function Export({ study, results, files, edit, go }: { study: Study; results: Results; files: ExportFile[]; edit: Edit; go: (issue: Issue, period: string) => void }) {
+/** A volume to look up in Synchro after the merge: the largest one of the first counted intersection. */
+function checkOf({ result }: ExportFile, outcome: Outcome): { name: string; node: string; volume: number } | null {
+  const area = outcome.plan.area.networks.get(result.networkId);
+  const at = area?.intersections.find((i) => i.counted) ?? area?.intersections[0];
+  if (!area || !at) return null;
+  const { legs } = area.matches[at.id]!;
+  const list = at.movements.filter((m) => m.turn === 'through').map((m) => ({
+    name: movementName(area.network, Number(at.id), legs[m.from]!, legs[m.to]!) ?? '', node: at.id, volume: result.volumes[at.id]?.[m.id] ?? 0,
+  })).filter((m) => m.name !== '').sort((a, b) => b.volume - a.volume || byMovement(a.name, b.name));
+  return list[0] ?? null;
+}
+
+export function Export({ study, results, outcome, edit, go, goTo }: {
+  study: Study; results: Results; outcome: Outcome; edit: Edit; go: Go; goTo: (issue: Issue, period: string) => void;
+}) {
   const [picked, setPicked] = useState('');
-  const { periods, future: { scenarios } } = results;
-  const fileOf = (key: string) => files.find((f) => f.result.key === key);
+  const { files, scenarios } = outcome;
   const ready = files.filter((f) => f.signature !== '');
-  const on = fileOf(picked) ?? ready[0] ?? files[0];
+  const merged = (f: ExportFile) => study.merged[f.result.key] === f.signature;
+  const next = ready.find((f) => !merged(f));
+  const on = files.find((f) => f.result.key === picked) ?? next ?? ready[0];
+  const exported = (f: ExportFile) => study.exported[f.result.key] === f.signature;
+  const status = (f: ExportFile) => (exported(f) ? 'Exported' : study.exported[f.result.key] ? 'Changed, export again' : 'Not exported');
+  const left = ready.filter((f) => !exported(f));
   const mark = (list: ExportFile[]) => edit((s) => ({ ...s, exported: { ...s.exported, ...Object.fromEntries(list.map((f) => [f.result.key, f.signature])) } }));
   const one = (f: ExportFile) => { download(f.file.fileName, f.file.bytes as Uint8Array<ArrayBuffer>, 'text/csv'); mark([f]); };
   const all = () => {
@@ -19,66 +38,90 @@ export function Export({ study, results, files, edit, go }: { study: Study; resu
     download(`${study.name.trim().replace(/[\\/:*?"<>|]/g, '-') || 'Study'} Synchro files.zip`, zip as Uint8Array<ArrayBuffer>, 'application/zip');
     mark(ready);
   };
-  const status = (f: ExportFile | undefined) => {
-    if (!f || f.signature === '') return 'Blocked';
-    const before = study.exported[f.result.key];
-    return !before ? 'Ready' : before === f.signature ? 'Exported' : 'Changed, export again';
-  };
-  const issues = files.flatMap((f) => f.errors.map((e) => ({ ...e, period: f.result.period.id })));
-  const nameAt = (node: number, id: string) => {
+  const setMerged = (f: ExportFile, yes: boolean) => edit((s) => ({ ...s, merged: { ...s.merged, [f.result.key]: yes ? f.signature : '' } }));
+  const nameAt = (f: ExportFile, node: number, id: string) => {
     const [from, to] = id.split('>').map(Number);
-    return movementName(on ? results.networks.get(on.result.networkId) ?? null : null, node, from!, to!) ?? id;
+    return movementName(outcome.results.networks.get(f.result.networkId) ?? null, node, from!, to!) ?? id;
   };
+  const check = on && checkOf(on, outcome);
+  const blocked = scenarios.length - ready.length;
+
   return (
     <main className="screen">
       <div className="content">
-        <h1>Export to Synchro</h1>
-        <span className="muted">UTDF merge files</span>
-        {files.length === 0 ? <span className="notice">No scenarios yet. Complete Setup and Counts.</span> : (
-          <>
-            <div className="scroll">
-              <table className="files">
-                <thead><tr><th>Scenario</th>{periods.map((p) => <th key={p.id}>{p.name}</th>)}</tr></thead>
-                <tbody>
-                  {scenarios.map((s) => (
-                    <tr key={s.name}>
-                      <th scope="row">{s.name}</th>
-                      {periods.map((p) => {
-                        const f = fileOf(scenarioKey(s, p));
-                        const text = status(f);
-                        return (
-                          <td key={p.id}>
-                            <button type="button" className={text === 'Blocked' ? 'blocked' : 'ready'} aria-pressed={f !== undefined && f === on} aria-label={`${s.name} ${p.name}: ${text}`} onClick={() => setPicked(scenarioKey(s, p))}>{text}</button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div><button type="button" className="primary" disabled={ready.length === 0} onClick={all}>Export {ready.length} of {files.length} files</button></div>
-            {issues.length > 0 && <><h2>Errors</h2><Issues issues={issues} go={(i) => go(i, issues.find((x) => x.text === i.text)!.period)} /></>}
-          </>
+        <Title text="Export to Synchro" step="export" go={go} note={ready.length > 0 && `${ready.filter(merged).length} of ${ready.length} merged`}>
+          {ready.length > 0 && <button type="button" className="primary" onClick={all}>Export {left.length === 0 ? 'all again' : ready.length === 1 ? '1 file' : `${ready.length} files`}</button>}
+        </Title>
+        {scenarios.length === 0 && <span className="notice">No scenarios yet. Add the study years on Scope and the counts on Setup.</span>}
+        {ready.length > 0 && (
+          <div className="scroll">
+            <table>
+              <thead><tr><th>Synchro scenario</th><th>Period</th><th>File</th><th>Exported</th><th>Merged</th></tr></thead>
+              <tbody>
+                {ready.map((f) => (
+                  <tr key={f.result.key} className={f === on ? 'on' : ''}>
+                    <th scope="row"><button type="button" className="link flush" aria-label={`Show ${f.file.fileName}`} onClick={() => setPicked(f.result.key)}>{f.result.scenario.name}</button></th>
+                    <td>{f.result.period.name}</td>
+                    <td>{f.file.fileName}</td>
+                    <td className={status(f).startsWith('Changed') ? 'bad' : ''}>{status(f)}</td>
+                    <td><label className="check"><input type="checkbox" aria-label={`${f.file.fileName} merged`} checked={merged(f)} disabled={!exported(f)} onChange={(e) => { setMerged(f, e.target.checked); setPicked(''); }} />{f === next && <strong className="next">Next</strong>}</label></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
+        {blocked > 0 && (
+          <div className="row middle"><strong>{blocked} {blocked === 1 ? 'file' : 'files'} blocked</strong><button type="button" onClick={() => go('todo')}>Open to-do list</button></div>
+        )}
+        <Improvements study={study} results={results} edit={edit} />
       </div>
       {on && (
         <aside><div className="side">
-          <h2>{on.file.fileName}</h2>
-          <strong>{status(on)}</strong>
-          <span>Volume, PHF, HV %, peds. Lanes and timing unchanged.</span>
-          <span>Network<br /><strong>{study.networks.find((n) => n.id === on.result.networkId)?.name}</strong></span>
-          {on.signature === ''
-            ? <Issues issues={on.errors} go={(i) => go(i, on.result.period.id)} />
-            : <button type="button" className="primary" onClick={() => one(on)}>Export file</button>}
-          {on.signature !== '' && <ol className="notes"><li>Activate this scenario in Synchro.</li><li>File, Merge. The file merges into the active scenario.</li></ol>}
+          <h2>File {ready.indexOf(on) + 1} of {ready.length}</h2>
+          <strong>{on.result.scenario.name}, {on.result.period.name}</strong>
+          <ol className="notes">
+            <li>In Synchro, activate <strong>{on.result.scenario.name}, {on.result.period.name}</strong>.</li>
+            <li>Merge {on.file.fileName}.</li>
+            {check && <li>Check that {check.name} at node {check.node} is <strong>{check.volume}</strong>.</li>}
+          </ol>
+          <span className="muted">Network: {study.networks.find((n) => n.id === on.result.networkId)?.name}</span>
+          <span className="muted">Volume, PHF, HV %, peds. Lanes and timing unchanged.</span>
+          {!exported(on) ? <button type="button" className="primary" onClick={() => one(on)}>Export file</button>
+            : merged(on) ? <button type="button" onClick={() => one(on)}>Export file again</button>
+              : <button type="button" className="primary" onClick={() => { setMerged(on, true); setPicked(''); }}>{ready.filter((f) => !merged(f)).length > 1 ? 'Merged, next file' : 'Merged'}</button>}
+          {on.errors.length > 0 && <Issues issues={on.errors} go={(i) => goTo(i, on.result.period.id)} />}
           {on.file.movedUturns.length > 0 && (
             <><h3>U-turns added to through</h3><span className="muted">No left turn lane in Synchro</span>
-              <ul className="list">{on.file.movedUturns.map((u) => <li key={`${u.node} ${u.uturn}`}>{nameAt(u.node, u.uturn)} at {u.node}: {u.volume} to {u.to}</li>)}</ul></>
+              <ul className="list">{on.file.movedUturns.map((u) => <li key={`${u.node} ${u.uturn}`}>{nameAt(on, u.node, u.uturn)} at {u.node}: {u.volume} to {u.to}</li>)}</ul></>
           )}
-          {on.file.nodesLeftOut.length > 0 && <><h3>Not in this file</h3><span>Intersection {on.file.nodesLeftOut.join(', ')}: no count. Synchro keeps its volumes.</span></>}
+          {on.file.nodesLeftOut.length > 0 && <><h3>Not in this file</h3><span>{on.file.nodesLeftOut.map((n) => `${n} ${nodeName(results.network, n)}`).join(', ')}: no count. Synchro keeps its volumes.</span></>}
         </div></aside>
       )}
     </main>
+  );
+}
+
+function Improvements({ study, results, edit }: { study: Study; results: Results; edit: Edit }) {
+  const years = results.future.years.filter((y) => y.year !== null);
+  const change = (id: string, value: Partial<Improvement>) => edit((s) => ({ ...s, improvements: s.improvements.map((m) => (m.id === id ? { ...m, ...value } : m)) }));
+  return (
+    <section className="card pad" aria-label="Improvement scenarios">
+      <div><h2>Improvement scenarios</h2><span className="muted">Build volumes on an improved network</span></div>
+      {study.improvements.map((m) => (
+        <div key={m.id} className="row">
+          <Field label="Year" width={120}>
+            <select value={m.year} onChange={(e) => change(m.id, { year: e.target.value })}>{years.map((y) => <option key={y.entry.id} value={y.entry.id}>{y.year}</option>)}</select>
+          </Field>
+          <Field label="Improved network" width={300}>
+            <select className={m.network === null ? 'missing' : ''} value={m.network ?? ''} onChange={(e) => change(m.id, { network: e.target.value || null })}>
+              <option value="">Select</option>{study.networks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+            </select>
+          </Field>
+          <button type="button" className="icon" aria-label="Remove improvement scenario" onClick={() => edit((s) => ({ ...s, improvements: s.improvements.filter((x) => x.id !== m.id) }))}><Cross /></button>
+        </div>
+      ))}
+      <div><button type="button" disabled={years.length === 0} onClick={() => edit((s) => ({ ...s, improvements: [...s.improvements, { id: crypto.randomUUID(), year: years.at(-1)!.entry.id, network: null }] }))}>Add improvement scenario</button></div>
+    </section>
   );
 }

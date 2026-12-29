@@ -1,6 +1,18 @@
-import { useMemo, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { calculate } from '../study/results.ts';
-import { newStudy, type Study } from '../study/study.ts';
+import { type DevelopmentEntry, type LandUseEntry, newStudy, type Study } from '../study/study.ts';
+
+export const PROPOSED = 'Proposed development';
+
+export const newLandUse = (): LandUseEntry => ({
+  id: crypto.randomUUID(), name: '', code: '', size: '', unit: '', openingYear: '', alreadyCounted: '', source: '', daily: '',
+  net: false, passByInput: 'trips', trips: {}, ite: null,
+});
+
+export const newDevelopment = (kind: DevelopmentEntry['kind'], name: string): DevelopmentEntry => ({
+  id: crypto.randomUUID(), name, kind, capture: false, landUses: [newLandUse()],
+  routing: 'percent', gateways: {}, outside: '', driveways: {}, routes: [], passBy: {},
+});
 
 interface History {
   study: Study;
@@ -54,7 +66,7 @@ export type Edit = (change: (study: Study) => Study, key?: string) => void;
 
 export function useStudy() {
   const [history, dispatch] = useReducer(reduce, null, (): History => {
-    const study = newStudy();
+    const study = { ...newStudy(), developments: [newDevelopment('site', PROPOSED)] };
     return { study, past: [], future: [], last: null, saved: study };
   });
   const { study } = history;
@@ -76,4 +88,15 @@ export function useStudy() {
     canUndo: history.past.length > 0,
     unsaved: study !== history.saved,
   };
+}
+
+/** The value once it has stopped changing for a moment. */
+export function useSettled<T>(value: T, wait: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (value === settled) return;
+    const timer = setTimeout(() => setSettled(value), wait);
+    return () => clearTimeout(timer);
+  }, [value, settled, wait]);
+  return settled;
 }

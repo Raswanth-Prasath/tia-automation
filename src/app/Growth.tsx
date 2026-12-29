@@ -2,109 +2,59 @@ import { useState } from 'react';
 import { type Future, GAP_LIMIT, type YearResult } from '../study/future.ts';
 import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
 import type { FutureYear, Study } from '../study/study.ts';
-import { Chip, Cross, Field, Segments, Tick } from './parts.tsx';
+import { Chip, Confirmed, Field, Section, Segments, Title } from './parts.tsx';
+import type { Go } from './place.ts';
 import type { Edit } from './useStudy.ts';
 
 interface Props {
   study: Study;
   results: Results;
   edit: Edit;
+  go: Go;
 }
 
 const whole = (n: number) => n.toLocaleString('en-US');
 const signed = (n: number, digits = 0) =>
   `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 
-export function Growth({ study, results, edit }: Props) {
+export function Growth({ study, results, edit, go }: Props) {
   const { future } = results;
   const set = (change: Partial<Study>, key?: string) => edit((s) => ({ ...s, ...change }), key);
-  const addYear = () =>
-    edit((s) => {
-      const last = s.futureYears.at(-1);
-      const only = s.networks.length === 1 ? s.networks[0]!.id : null;
-      const added: FutureYear = {
-        id: crypto.randomUUID(), year: '', rate: last?.rate ?? '', method: last?.method ?? 'compounded',
-        source: '', network: last ? last.network : only, confirmed: '',
-      };
-      return { ...s, futureYears: [...s.futureYears, added] };
-    });
-  const { scenarios, settingsConfirmed } = future;
-  const periods = results.periods.length;
+  const { settingsConfirmed } = future;
+  const box = (key: 'cutoff' | 'defaultTruckPercent' | 'uncountedPhf' | 'uncountedTrucks', label: string) => (
+    <input type="text" inputMode="decimal" aria-label={label} className={study[key].trim() === '' ? 'missing' : ''} value={study[key]} onChange={(e) => set({ [key]: e.target.value }, key)} />
+  );
 
   return (
     <main className="screen">
       <div className="content">
-        <h1>Growth and PHF</h1>
-        <div className="row between">
-          <h2>Growth rate</h2>
-          <label className="check">
-            <span className="nowrap">Count year</span>
-            <input type="text" inputMode="numeric" size={6} className={future.countYear === null ? 'missing' : ''}
-              value={study.countYear ?? future.countYear ?? ''} onChange={(e) => set({ countYear: e.target.value }, 'count year')} />
-          </label>
-        </div>
-        <div className="stack">
-          {future.years.map((y) => <YearCard key={y.entry.id} result={y} countYear={future.countYear} study={study} edit={edit} />)}
-          <button type="button" className="dashed" onClick={addYear}>Add year</button>
-        </div>
+        <Title text="Growth and PHF" step="growth" go={go} />
+        <Section title="Growth rate" tools={<span>Count year {future.countYear ?? 'missing'}. Years from <button type="button" className="link flush" onClick={() => go('scope')}>Scope</button></span>}>
+          {future.years.length === 0
+            ? <span className="notice">No future year. Add the study years on Scope.</span>
+            : <div className="stack">{future.years.map((y) => <YearCard key={y.entry.id} result={y} countYear={future.countYear} study={study} edit={edit} />)}</div>}
+        </Section>
 
-        <div className="row between">
-          <h2>PHF and heavy vehicle settings</h2>
-          <button type="button" className={settingsConfirmed ? 'state good' : 'state'} aria-pressed={settingsConfirmed} aria-label="PHF and heavy vehicle settings confirmed"
-            onClick={() => set({ settingsConfirmed: settingsConfirmed ? '' : future.settingsSignature })}>
-            {settingsConfirmed ? <><Tick />Confirmed</> : 'Confirm'}
-          </button>
-        </div>
-        <div className="lines">
-          <div>
+        <Section title="PHF and heavy vehicle settings"
+          tools={<Confirmed on={settingsConfirmed} label="PHF and heavy vehicle settings confirmed" set={(on) => set({ settingsConfirmed: on ? future.settingsSignature : '' })} />}>
+          <div className="settings">
             <span>PHF by</span>
             <select aria-label="PHF by" value={study.phfMethod} onChange={(e) => set({ phfMethod: e.target.value as Study['phfMethod'] })}>
-              <option value="approach">approach (default)</option>
-              <option value="intersection">intersection</option>
+              <option value="approach">Approach (default)</option>
+              <option value="intersection">Intersection</option>
             </select>
-          </div>
-          <div>
+            <span />
             <span>{study.phfMethod === 'approach' ? 'Low volume, under' : 'Movements under'}</span>
-            <input type="text" inputMode="numeric" aria-label="Low-volume cutoff, vph" className={study.cutoff.trim() === '' ? 'missing' : ''} value={study.cutoff}
-              onChange={(e) => set({ cutoff: e.target.value }, 'cutoff')} />
+            {box('cutoff', 'Low-volume cutoff, vph')}
             <span>{study.phfMethod === 'approach' ? 'vph: approaches use intersection PHF, movements use approach HV %' : 'vph: approach HV %'}</span>
+            <span>Approaches with no volume</span>{box('defaultTruckPercent', 'HV % for approaches with no volume')}<span>% HV</span>
+            <span>Intersections without a count</span>{box('uncountedPhf', 'PHF without a count')}<span>PHF</span>
+            <span />{box('uncountedTrucks', 'HV % without a count')}<span>% HV</span>
           </div>
-          <div>
-            <span>Approaches with no volume:</span>
-            <input type="text" inputMode="decimal" aria-label="HV % for approaches with no volume" className={study.defaultTruckPercent.trim() === '' ? 'missing' : ''}
-              value={study.defaultTruckPercent} onChange={(e) => set({ defaultTruckPercent: e.target.value }, 'default hv')} />
-            <span>% HV</span>
-          </div>
-          <div>
-            <span>Intersections without a count: PHF</span>
-            <input type="text" inputMode="decimal" aria-label="PHF without a count" className={study.uncountedPhf.trim() === '' ? 'missing' : ''} value={study.uncountedPhf}
-              onChange={(e) => set({ uncountedPhf: e.target.value }, 'uncounted phf')} />
-            <input type="text" inputMode="numeric" aria-label="HV % without a count" className={study.uncountedTrucks.trim() === '' ? 'missing' : ''} value={study.uncountedTrucks}
-              onChange={(e) => set({ uncountedTrucks: e.target.value }, 'uncounted hv')} />
-            <span>% HV</span>
-          </div>
-        </div>
+        </Section>
 
         <Balance study={study} results={results} edit={edit} />
-
-        {future.errors.length > 0 && (
-          <>
-            <h2>To do</h2>
-            <ul className="problems">{future.errors.map((e) => <li key={e}><span className="grow">{e}</span></li>)}</ul>
-          </>
-        )}
       </div>
-      <aside>
-        <div className="side">
-          <h2>Scenarios</h2>
-          {scenarios.length === 0
-            ? <span className="muted">None</span>
-            : <ul className="list">{scenarios.map((s) => <li key={s.name}>{s.name}</li>)}</ul>}
-          {scenarios.length > 0 && periods > 0 && (
-            <strong>{scenarios.length} {scenarios.length === 1 ? 'scenario' : 'scenarios'} × {periods} {periods === 1 ? 'period' : 'periods'} = {scenarios.length * periods} files</strong>
-          )}
-        </div>
-      </aside>
     </main>
   );
 }
@@ -119,15 +69,9 @@ function YearCard({ result, countYear, study, edit }: { result: YearResult; coun
   return (
     <section className="card year" aria-label={`Growth to ${name}`}>
       <div className="row middle">
-        <input type="text" inputMode="numeric" aria-label="Future year" placeholder="Year" className={year === null ? 'yearbox missing' : 'yearbox'} value={entry.year}
-          onChange={(e) => change({ year: e.target.value }, 'year')} />
-        <span className="muted grow">{after === null ? '' : `${after} ${after === 1 ? 'year' : 'years'} from count year`}</span>
-        <button type="button" className={confirmed ? 'state good' : 'state'} aria-pressed={confirmed} disabled={factor === null}
-          onClick={() => change({ confirmed: confirmed ? '' : result.signature })}>
-          {factor === null ? 'Incomplete' : confirmed ? <><Tick />Confirmed</> : 'Confirm'}
-        </button>
-        <button type="button" className="icon" aria-label={`Remove ${name}`}
-          onClick={() => edit((s) => ({ ...s, futureYears: s.futureYears.filter((y) => y.id !== entry.id) }))}><Cross /></button>
+        <strong className={year === null ? 'missing' : ''}>{entry.year.trim() || 'Year missing'}</strong>
+        <span className="muted grow">{[entry.name, after === null ? '' : `${after} ${after === 1 ? 'year' : 'years'} from count year`].filter(Boolean).join(', ')}</span>
+        <Confirmed on={confirmed} disabled={factor === null} label={`Growth to ${name} confirmed`} set={(on) => change({ confirmed: on ? result.signature : '' })} />
       </div>
       <div className="row">
         <Field label="Annual rate, %" width={120}>
@@ -162,11 +106,12 @@ function YearCard({ result, countYear, study, edit }: { result: YearResult; coun
   );
 }
 
-function Balance({ study, results, edit }: Props) {
+function Balance({ study, results, edit }: Omit<Props, 'go'>) {
   const { gaps, balanced } = results.future;
   const [opened, setOpened] = useState<boolean | null>(null);
   const [picked, setPicked] = useState('');
-  const [options, setOptions] = useState(study.heldNode !== null || study.roundUp);
+  // Hidden, except in a study that already uses them.
+  const options = study.heldNode !== null || study.roundUp;
   const over = gaps.filter((g) => g.over).length;
   const open = opened ?? over > 0;
   const periods = results.periods.filter((p) => gaps.some((g) => g.period.id === p.id));
@@ -175,8 +120,9 @@ function Balance({ study, results, edit }: Props) {
   const result = period && balanced.get(period.id);
   return (
     <>
-      <div className="row middle">
-        <h2>Volume balance between intersections</h2>
+      <section className="section" aria-label="Count differences between intersections">
+      <div className="heading">
+        <h2>Count differences between intersections</h2>
         <Chip good={over === 0}>{gaps.length === 0 ? 'No data' : over === 0 ? 'All within limit' : `${over} of ${gaps.length} over limit`}</Chip>
         {gaps.length > 0 && <button type="button" className="link" aria-expanded={open} onClick={() => setOpened(!open)}>{open ? 'Hide' : 'Details'}</button>}
       </div>
@@ -208,9 +154,6 @@ function Balance({ study, results, edit }: Props) {
           </span>
         </>
       )}
-      <div className="row">
-        <button type="button" className="link" aria-expanded={options} onClick={() => setOptions(!options)}>{options ? 'Hide balancing and rounding' : 'Balancing and rounding'}</button>
-      </div>
       {options && <div className="row">
         <Field label="Volume balancing" width={340}>
           <select value={study.heldNode ?? ''} onChange={(e) => edit((s) => ({ ...s, heldNode: e.target.value || null }))}>
@@ -227,6 +170,7 @@ function Balance({ study, results, edit }: Props) {
         </Field>
       </div>}
       {open && period && result && <Balanced results={results} result={result} period={period.name} />}
+      </section>
     </>
   );
 }

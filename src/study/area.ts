@@ -61,7 +61,7 @@ function matchLegs(known: Map<string, string>, legs: Network['legs']): Record<st
 export function findArea(study: Study, results: Results): Area {
   const counted = new Set(results.nodes);
   const later = [...results.future.years].filter((y) => y.year !== null).sort((a, b) => a.year! - b.year!).map((y) => y.entry.network);
-  const used = [...new Set([study.existingNetwork, ...later])].filter((id): id is string => id !== null && results.networks.has(id));
+  const used = [...new Set([study.existingNetwork, ...later, ...study.improvements.map((m) => m.network)])].filter((id): id is string => id !== null && results.networks.has(id));
   const problems: string[] = [];
   const opensLater = new Set<string>();
   const legs = new Map<number, Map<string, string>>();

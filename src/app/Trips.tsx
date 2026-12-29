@@ -1,338 +1,243 @@
-import { useEffect, useMemo, useState } from 'react';
-import initSqlJs from 'sql.js';
-import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import { readXlsx } from '../files/xlsx.ts';
+import { useState } from 'react';
 import { number } from '../study/future.ts';
 import type { Results } from '../study/results.ts';
 import type { Plan } from '../study/scenarios.ts';
 import type { DevelopmentEntry, LandUseEntry, Period, Study, TripEntry } from '../study/study.ts';
-import { NO_TRIPS, type LandUseResult } from '../study/trips.ts';
-import { readTripDatabase } from '../volumes/tripDatabase.ts';
-import { generateTrips, readTripTable, type TripTable } from '../volumes/tripGeneration.ts';
+import { type DevelopmentResult, NO_TRIPS } from '../study/trips.ts';
 import { type CellAt, gridKeys, gridPaste } from './grid.ts';
-import { Field, Segments } from './parts.tsx';
-import type { Edit } from './useStudy.ts';
-
-export const newLandUse = (): LandUseEntry => ({
-  id: crypto.randomUUID(), name: '', code: '', size: '', unit: '', openingYear: '', alreadyCounted: '', source: '', trips: {}, ite: null,
-});
-
-export const newDevelopment = (kind: DevelopmentEntry['kind'], name: string): DevelopmentEntry => ({
-  id: crypto.randomUUID(), name, kind, net: false, capture: false, passByInput: 'trips', landUses: [newLandUse()],
-  routing: 'percent', gateways: {}, outside: '', driveways: {}, routes: [], passBy: {},
-});
+import { Check, Chip, Field, Title } from './parts.tsx';
+import type { Go } from './place.ts';
+import { type Edit, newDevelopment, newLandUse, PROPOSED } from './useStudy.ts';
 
 const show = (value: number | null | undefined): string => (value === null || value === undefined ? '–' : String(+value.toFixed(1)));
+/** A total, or nothing while a part is missing. */
+const total = (values: (number | null | undefined)[]) => (values.some((v) => v === null || v === undefined) ? null : values.reduce<number>((a, b) => a + b!, 0));
 
-/** The ITE file of the engineer. It stays in memory only, because the data is licensed. */
-export interface IteFile {
-  name: string;
-  table: TripTable;
-}
+type Column = { title: string; get: (u: LandUseEntry) => string; set: (u: LandUseEntry, value: string) => LandUseEntry; text?: boolean; optional?: boolean; percent?: (u: LandUseEntry) => boolean };
 
-export function Trips({ study, results, plan, edit, picked, setPicked, ite, setIte }: {
-  study: Study;
-  results: Results;
-  plan: Plan;
-  edit: Edit;
-  picked: string | null;
-  setPicked: (id: string) => void;
-  ite: IteFile | null;
-  setIte: (file: IteFile) => void;
-}) {
-  const [use, setUse] = useState<string | null>(null);
-  const development = study.developments.find((d) => d.id === picked) ?? study.developments[0];
-  const landUse = development?.landUses.find((u) => u.id === use) ?? development?.landUses[0];
-
-  const change = (value: Partial<DevelopmentEntry>, key?: string) =>
-    edit((s) => ({ ...s, developments: s.developments.map((d) => (d.id === development!.id ? { ...d, ...value } : d)) }), key && `${development!.id} ${key}`);
-  const changeUse = (value: (use: LandUseEntry) => Partial<LandUseEntry>, key?: string) =>
-    edit((s) => ({
-      ...s, developments: s.developments.map((d) => (d.id !== development!.id ? d : {
-        ...d, landUses: d.landUses.map((u) => (u.id === landUse!.id ? { ...u, ...value(u) } : u)),
-      })),
-    }), key && `${landUse!.id} ${key}`);
-  const addDevelopment = (added: DevelopmentEntry) => {
-    edit((s) => ({ ...s, developments: [...s.developments, added] }));
-    setPicked(added.id);
-  };
-  const hasSite = study.developments.some((d) => d.kind === 'site');
-  const add = () => addDevelopment(newDevelopment(hasSite ? 'other' : 'site', hasSite ? `Development ${study.developments.filter((d) => d.kind === 'other').length + 1}` : 'Site'));
-
-  if (!development || !landUse) {
-    return (
-      <main className="screen"><div className="content">
-        <h1>Trip generation</h1>
-        <div><button type="button" className="primary" onClick={add}>Add site</button></div>
-        <div><button type="button" onClick={() => addDevelopment(newDevelopment('other', 'Development 1'))}>Add other development</button></div>
-      </div></main>
-    );
-  }
-  const result = plan.developments.find((d) => d.entry.id === development.id);
-  const useResult = result?.landUses.find((u) => u.entry.id === landUse.id);
-  const text = (key: 'name' | 'code' | 'size' | 'unit' | 'openingYear' | 'source' | 'alreadyCounted', needed = false) => ({
-    type: 'text', value: landUse[key], className: needed && landUse[key].trim() === '' ? 'missing' : '',
-    onChange: (e: { target: { value: string } }) => changeUse(() => ({ [key]: e.target.value }), key),
+const columnsOf = (periods: Period[]): Column[] => {
+  const plain = (title: string, key: 'name' | 'code' | 'size' | 'unit' | 'openingYear', more: Partial<Column> = {}): Column =>
+    ({ title, get: (u) => u[key], set: (u, value) => ({ ...u, [key]: value }), ...more });
+  const trips = (p: Period, title: string, key: keyof TripEntry, more: Partial<Column> = {}): Column => ({
+    title: `${p.name} ${title}`, get: (u) => (u.trips[p.id] ?? NO_TRIPS)[key],
+    set: (u, value) => ({ ...u, trips: { ...u.trips, [p.id]: { ...(u.trips[p.id] ?? NO_TRIPS), [key]: value } } }), ...more,
   });
-  const copyUse = () => {
-    const copy = { ...landUse, id: crypto.randomUUID(), name: `${landUse.name} copy`.trim() };
-    change({ landUses: [...development.landUses, copy] });
-    setUse(copy.id);
+  return [
+    plain('Land use', 'name', { text: true, optional: true }), plain('ITE code', 'code', { optional: true }), plain('Size', 'size', { optional: true }),
+    plain('Unit', 'unit', { text: true, optional: true }), plain('Opens', 'openingYear'),
+    ...periods.flatMap((p) => [trips(p, 'in', 'in'), trips(p, 'out', 'out'), trips(p, 'pass-by', 'passBy', { percent: (u) => u.passByInput === 'percent' })]),
+  ];
+};
+
+export function Trips({ study, results, plan, edit, go }: { study: Study; results: Results; plan: Plan; edit: Edit; go: Go }) {
+  const [picked, setPicked] = useState('');
+  const { periods } = results;
+  const { developments } = study;
+  const rows = developments.flatMap((d) => d.landUses.map((u) => ({ d, u })));
+  const on = rows.find((r) => r.u.id === picked) ?? rows[0];
+  const columns = columnsOf(periods);
+
+  const changeUses = (change: Map<string, (u: LandUseEntry) => LandUseEntry>, key?: string) =>
+    edit((s) => ({ ...s, developments: s.developments.map((d) => ({ ...d, landUses: d.landUses.map((u) => change.get(u.id)?.(u) ?? u) })) }), key);
+  const changeDevelopment = (id: string, change: Partial<DevelopmentEntry>, key?: string) =>
+    edit((s) => ({ ...s, developments: s.developments.map((d) => (d.id === id ? { ...d, ...change } : d)) }), key && `${id} ${key}`);
+  const paste = (at: CellAt, block: string[][]) => changeUses(new Map(block.flatMap((line, i) => {
+    const row = rows[at.row + i];
+    return row ? [[row.u.id, (u: LandUseEntry) => line.reduce((use, value, j) => columns[at.column + j]?.set(use, value) ?? use, u)] as const] : [];
+  })));
+  const copyDown = ({ row, column }: CellAt) => {
+    const [above, here, c] = [rows[row - 1], rows[row], columns[column]];
+    if (above && here && c) changeUses(new Map([[here.u.id, (u) => c.set(u, c.get(above.u))]]));
   };
-  const errors = result?.errors ?? [];
+  const addUse = (d: DevelopmentEntry, use: LandUseEntry, after = d.landUses.length) => {
+    changeDevelopment(d.id, { landUses: d.landUses.toSpliced(after, 0, use) });
+    setPicked(use.id);
+  };
+  const addDevelopment = (d: DevelopmentEntry, first = false) => {
+    edit((s) => ({ ...s, developments: first ? [d, ...s.developments] : [...s.developments, d] }));
+    setPicked(d.landUses[0]!.id);
+  };
+  const letter = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find((x) => !developments.some((d) => d.name === `Development ${x}`)) ?? '';
+  // Empty cells show in the table. The list is for the rest.
+  const errors = plan.tripErrors.filter((e) => !/missing|No development/.test(e));
 
   return (
     <main className="screen">
       <div className="content">
-        <h1>Trip generation</h1>
-        <div className="row middle">
-          <Picker label="Development" list={study.developments.map((d) => ({ id: d.id, text: d.name.trim() || 'No name' }))} value={development.id} onPick={setPicked} />
-          <button type="button" onClick={add}>Add development</button>
-          <button type="button" onClick={() => addDevelopment({
-            ...structuredClone(development), id: crypto.randomUUID(), name: `${development.name} copy`, kind: 'other',
-            landUses: development.landUses.map((u) => ({ ...structuredClone(u), id: crypto.randomUUID() })),
-          })}>Duplicate</button>
-          <button type="button" onClick={() => edit((s) => ({ ...s, developments: s.developments.filter((d) => d.id !== development.id) }))}>Remove</button>
-        </div>
-        <div className="row">
-          <label className="field grow"><span>Development name</span>
-            <input type="text" className={development.name.trim() === '' ? 'missing' : ''} value={development.name} onChange={(e) => change({ name: e.target.value }, 'name')} />
-          </label>
-          <Field label="Included in" width={300}>
-            <select value={development.kind} onChange={(e) => change({ kind: e.target.value as DevelopmentEntry['kind'] })}>
-              <option value="site">Build only (site)</option>
-              <option value="other">No Build and Build</option>
-            </select>
+        <Title text="Trip generation" note="Vehicle trips, vph" step="trips" go={go} />
+        <div className="row top">
+          <Field label="Project name" width={320}>
+            <input type="text" value={study.name} onChange={(e) => edit((s) => ({ ...s, name: e.target.value }), 'name')} />
           </Field>
+          <div className="field" role="group" aria-label="Peak hours">
+            <span>Peak hours</span>
+            <div className="checks">
+              {study.periods.map((p) => (
+                <Check key={p.id} on={p.used} set={(used) => edit((s) => ({ ...s, periods: s.periods.map((q) => (q.id === p.id ? { ...q, used } : q)) }))}>{p.name}</Check>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <h2>Land uses</h2>
+        <div className="scroll">
+          <table className="fixed" style={{ minWidth: 484 + 168 * periods.length }} onKeyDown={(e) => gridKeys(e, copyDown)} onPaste={(e) => gridPaste(e, paste)}>
+            <colgroup>
+              {[150, 76, 56, 98, 60].map((width, i) => <col key={i} style={{ width }} />)}
+              {periods.map((p) => <PeriodColumns key={p.id} />)}
+            </colgroup>
+            <thead>
+              <tr>
+                <th rowSpan={2}>Land use</th><th rowSpan={2} className="num">ITE code</th><th rowSpan={2} className="num">Size</th><th rowSpan={2}>Unit</th><th rowSpan={2} className="num">Opens</th>
+                {periods.map((p) => <th key={p.id} colSpan={3} scope="colgroup" className="center">{p.name}</th>)}
+              </tr>
+              <tr>{periods.flatMap((p) => ['In', 'Out', 'Pass-by'].map((t) => <th key={`${p.id} ${t}`} className="num">{t}</th>))}</tr>
+            </thead>
+            {developments.map((d) => {
+              const result = plan.developments.find((x) => x.entry.id === d.id);
+              const gross = d.landUses.some((u) => !u.net);
+              const isSite = d.kind === 'site';
+              const missing = result?.errors.filter((e) => /missing/.test(e)).length ?? 0;
+              return (
+                <tbody key={d.id}>
+                  <tr className="group">
+                    <th scope="rowgroup" colSpan={columns.length}>
+                      <div className="row middle">
+                        {isSite && d.name === PROPOSED ? <strong className="name">{PROPOSED}</strong>
+                          : <input type="text" aria-label="Development name" className={d.name.trim() === '' ? 'name missing' : 'name'} value={d.name} onChange={(e) => changeDevelopment(d.id, { name: e.target.value }, 'name')} />}
+                        <span className="muted">{isSite ? 'In Build' : 'In No Build and Build'}</span>
+                        {missing > 0 && <Chip good={false}>{missing} missing</Chip>}
+                        <span className="fill" />
+                        {gross && <Check on={d.capture} set={(capture) => changeDevelopment(d.id, { capture })}>Internal capture</Check>}
+                        <button type="button" aria-label={`Add land use to ${d.name}`} onClick={() => addUse(d, { ...newLandUse(), openingYear: d.landUses.at(-1)?.openingYear ?? '', source: d.landUses.at(-1)?.source ?? '' })}>Add land use</button>
+                        {!isSite && <button type="button" aria-label={`Remove ${d.name}`} onClick={() => edit((s) => ({ ...s, developments: s.developments.filter((x) => x.id !== d.id) }))}>Remove</button>}
+                      </div>
+                    </th>
+                  </tr>
+                  {d.landUses.map((u) => {
+                    const row = rows.findIndex((r) => r.u === u);
+                    return (
+                      <tr key={u.id}>
+                        {columns.map((c, column) => {
+                          const value = c.get(u);
+                          const kind = [!c.text && 'num', column === 0 && on?.u === u && 'on', !c.optional && value.trim() === '' && 'bad', c.percent?.(u) && 'percent'].filter(Boolean).join(' ');
+                          return (
+                            <td key={c.title} className={kind}>
+                              <input type="text" inputMode={c.text ? 'text' : 'decimal'} data-row={row} data-column={column} aria-label={`${u.name.trim() || `Row ${row + 1}`}, ${c.title}`}
+                                value={value} onFocus={(e) => { e.target.select(); setPicked(u.id); }}
+                                onChange={(e) => changeUses(new Map([[u.id, (x) => c.set(x, e.target.value)]]), `${u.id} ${column}`)} />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                  {result && <Sums result={result} periods={periods} capture={d.capture && gross} />}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+        {errors.length > 0 && <ul className="problems">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
         <div className="row middle">
-          <Picker label="Land use" list={development.landUses.map((u, i) => ({ id: u.id, text: u.name.trim() || `Land use ${i + 1}` }))} value={landUse.id} onPick={setUse} />
-          <button type="button" onClick={() => { const added = { ...newLandUse(), openingYear: landUse.openingYear, source: landUse.source }; change({ landUses: [...development.landUses, added] }); setUse(added.id); }}>Add land use</button>
-          <button type="button" onClick={copyUse}>Duplicate</button>
-          <button type="button" disabled={development.landUses.length === 1} onClick={() => change({ landUses: development.landUses.filter((u) => u.id !== landUse.id) })}>Remove</button>
+          {!developments.some((d) => d.kind === 'site') && <button type="button" className="primary" onClick={() => addDevelopment(newDevelopment('site', PROPOSED), true)}>Add proposed development</button>}
+          <button type="button" onClick={() => addDevelopment(newDevelopment('other', `Development ${letter}`.trim()))}>Add development</button>
+          <button type="button" disabled={!on} onClick={() => addUse(on!.d, { ...structuredClone(on!.u), id: crypto.randomUUID() }, on!.d.landUses.indexOf(on!.u) + 1)}>Duplicate row</button>
+          <button type="button" disabled={!on || on.d.landUses.length === 1} onClick={() => changeDevelopment(on!.d.id, { landUses: on!.d.landUses.filter((u) => u !== on!.u) })}>Remove row</button>
+          <span className="muted">Ctrl+V paste range, Ctrl+D fill down, Ctrl+Z undo</span>
         </div>
-        <div className="row">
-          <label className="field grow"><span>Land use</span><input {...text('name')} /></label>
-          <Field label="ITE code (LUC)" width={120}><input {...text('code')} inputMode="numeric" /></Field>
-          <Field label="Size" width={100}><input {...text('size')} inputMode="decimal" /></Field>
-          <Field label="Unit" width={180}><input {...text('unit')} /></Field>
-          <Field label="Opening year" width={120}><input {...text('openingYear', true)} inputMode="numeric" /></Field>
-          {landUse.openingYear.trim() === String(results.future.countYear) && (
-            <Field label="Open when counted, %" width={170}><input {...text('alreadyCounted', true)} inputMode="decimal" /></Field>
-          )}
-          <label className="field grow"><span>Source</span><input {...text('source')} /></label>
-        </div>
-        {landUse.ite && useResult?.errors.some((e) => e.startsWith('code, size')) && (
-          <div className="row middle notice">
-            <span className="grow">Trips are for LUC {landUse.ite.code}, {landUse.ite.size} {landUse.ite.unit}</span>
-            <button type="button" onClick={() => changeUse(() => ({ ite: null }))}>Keep these trips</button>
-          </div>
-        )}
-        {results.periods.length === 0 && <span className="notice">No peak period selected on Setup.</span>}
-        <div className="cards">
-          {results.periods.map((p) => <PeriodCard key={p.id} period={p} development={development} landUse={landUse} result={useResult} change={changeUse} />)}
-        </div>
-        <span className="muted">Vehicle trips, vph. Ctrl+V paste range, Ctrl+Z undo</span>
-        {errors.length > 0 && <><h2>To do</h2><ul className="problems">{errors.map((e) => <li key={e}>{e}</li>)}</ul></>}
+        {on && <Details key={on.u.id} development={on.d} use={on.u} periods={periods} countYear={results.future.countYear}
+          change={(value, key) => changeUses(new Map([[on.u.id, (u) => ({ ...u, ...value(u) })]]), key && `${on.u.id} ${key}`)} />}
       </div>
-      <aside>
-        <div className="side">
-          <h2>Input basis</h2>
-          <Field label="Entered trips">
-            <select value={String(development.net)} onChange={(e) => change({ net: e.target.value === 'true' })}>
-              <option value="false">Before pass-by and internal capture</option>
-              <option value="true">New trips, after both</option>
-            </select>
-          </Field>
-          <Field label="Pass-by input">
-            <select value={development.passByInput} onChange={(e) => change({ passByInput: e.target.value as DevelopmentEntry['passByInput'] })}>
-              <option value="trips">Entering trips</option>
-              <option value="percent">% of trips after internal capture</option>
-            </select>
-          </Field>
-          {!development.net && (
-            <label className="check"><input type="checkbox" checked={development.capture} onChange={(e) => change({ capture: e.target.checked })} />Internal capture</label>
-          )}
-          <Totals plan={plan} id={development.id} periods={results.periods} />
-          <Ite key={landUse.id} landUse={landUse} periods={results.periods} change={changeUse} ite={ite} setIte={setIte} />
-        </div>
-      </aside>
     </main>
   );
 }
 
-/** Buttons side by side, or a list when there are many. */
-export function Picker({ label, list, value, onPick }: { label: string; list: { id: string; text: string }[]; value: string; onPick: (id: string) => void }) {
-  return list.length <= 4
-    ? <Segments label={label} options={list} value={value} onPick={onPick} />
-    : <select aria-label={label} className="auto" value={value} onChange={(e) => onPick(e.target.value)}>{list.map((o) => <option key={o.id} value={o.id}>{o.text}</option>)}</select>;
+const PeriodColumns = () => <><col /><col /><col /></>;
+
+/** The totals of a development under its land uses. */
+function Sums({ result, periods, capture }: { result: DevelopmentResult; periods: Period[]; capture: boolean }) {
+  const of = (p: Period) => result.landUses.map(({ entry, reduced }) => {
+    const typed = entry.trips[p.id] ?? NO_TRIPS;
+    const [enter, exit, r] = [number(typed.in), number(typed.out), reduced[p.id] ?? null];
+    // What is typed after reductions leaves out the pass-by cars that also use the driveway.
+    const driveway = (value: number | null) => (value === null || !r ? null : entry.net ? value + r.passByCars : value);
+    const taken = (value: number | null, percent: string) => (entry.net ? 0 : value === null || number(percent) === null ? null : (value * number(percent)!) / 100);
+    return { in: driveway(enter), out: driveway(exit), passBy: r?.passByCars, newIn: r?.newTrips.in, newOut: r?.newTrips.out, lessIn: taken(enter, typed.captureIn), lessOut: taken(exit, typed.captureOut) };
+  });
+  const line = (name: string, cells: (u: ReturnType<typeof of>) => [number | null, number | null, string], sign = '') => (
+    <tr className="sum">
+      <th scope="row" colSpan={5}>{name}</th>
+      {periods.flatMap((p) => {
+        const [a, b, c] = cells(of(p));
+        return [show(a), show(b)].map((t) => (sign && t !== '–' && t !== '0' ? sign + t : t)).concat(c).map((t, i) => <td key={`${p.id} ${i}`} className="num">{t}</td>);
+      })}
+    </tr>
+  );
+  return (
+    <>
+      {line('Driveway trips', (u) => [total(u.map((x) => x.in)), total(u.map((x) => x.out)), show(total(u.map((x) => x.passBy)))])}
+      {capture && line('Internal capture', (u) => [total(u.map((x) => x.lessIn)), total(u.map((x) => x.lessOut)), ''], '−')}
+      {line('New trips', (u) => [total(u.map((x) => x.newIn)), total(u.map((x) => x.newOut)), ''])}
+    </>
+  );
 }
 
-type ChangeUse = (value: (use: LandUseEntry) => Partial<LandUseEntry>, key?: string) => void;
-
-function PeriodCard({ period, development, landUse, result, change }: {
-  period: Period; development: DevelopmentEntry; landUse: LandUseEntry; result: LandUseResult | undefined; change: ChangeUse;
+function Details({ development, use, periods, countYear, change }: {
+  development: DevelopmentEntry; use: LandUseEntry; periods: Period[]; countYear: number | null;
+  change: (value: (u: LandUseEntry) => Partial<LandUseEntry>, key?: string) => void;
 }) {
-  const typed = landUse.trips[period.id] ?? NO_TRIPS;
-  const reduced = result?.reduced[period.id] ?? null;
-  const set = (values: Partial<TripEntry>, key?: string) =>
-    change((u) => ({ trips: { ...u.trips, [period.id]: { ...(u.trips[period.id] ?? NO_TRIPS), ...values } } }), key && `${period.id} ${key}`);
-  const percent = development.passByInput === 'percent';
-  const { net, capture } = development;
-  type Key = keyof TripEntry;
-  const rows: { name: string; cells: [Key | string, Key | string]; total: string }[] = [];
-  const sum = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
-  const [enter, exit] = [number(typed.in), number(typed.out)];
-  const cars = reduced?.passByCars ?? null;
-  const entered = { cells: ['in', 'out'] as [Key, Key], total: show(sum(enter, exit)) };
-  if (!net) rows.push({ name: 'Driveway volume', ...entered });
-  if (!net && capture) rows.push({ name: 'Internal capture, %', cells: ['captureIn', 'captureOut'], total: '' });
-  if (percent) rows.push({ name: 'Pass-by, %', cells: ['passBy', ''], total: '' });
-  rows.push({ name: 'Pass-by volume', cells: [percent ? `=${show(cars)}` : 'passBy', `=${show(cars)}`], total: show(sum(cars, cars)) });
-  if (net) rows.push({ name: 'New trips', ...entered });
-  rows.push(net
-    ? { name: 'Driveway volume', cells: [`=${show(sum(enter, cars))}`, `=${show(sum(exit, cars))}`], total: show(sum(sum(enter, exit), sum(cars, cars))) }
-    : { name: 'Adjusted volume', cells: [`=${show(reduced?.newTrips.in)}`, `=${show(reduced?.newTrips.out)}`], total: show(sum(reduced?.newTrips.in ?? null, reduced?.newTrips.out ?? null)) });
-  const isBox = (c: string): c is Key => c !== '' && !c.startsWith('=');
-  const paste = (at: CellAt, block: string[][]) => set(Object.fromEntries(block.flatMap((line, i) => line.flatMap((value, j) => {
-    const cell = rows[at.row + i]?.cells[at.column + j];
-    return cell && isBox(cell) ? [[cell, value]] : [];
-  }))));
+  const changed = use.ite && (use.ite.code !== use.code || use.ite.size !== use.size || use.ite.unit !== use.unit);
+  const set = (p: Period, key: 'captureIn' | 'captureOut', value: string) =>
+    change((u) => ({ trips: { ...u.trips, [p.id]: { ...(u.trips[p.id] ?? NO_TRIPS), [key]: value } } }), `${p.id} ${key}`);
   return (
-    <section className="card pad" aria-label={`${period.name} trips`}>
-      <h3>{period.name}</h3>
-      <table className="trips" onKeyDown={(e) => gridKeys(e, () => {})} onPaste={(e) => gridPaste(e, paste)}>
-        <thead><tr><th aria-label="Value" /><th className="num">Entering</th><th className="num">Exiting</th><th className="num">Total</th></tr></thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.name}>
-              <th scope="row">{r.name}</th>
-              {r.cells.map((c, j) => (
-                <td key={j} className="num">
-                  {isBox(c)
-                    ? <input type="text" inputMode="decimal" data-row={i} data-column={j} aria-label={`${period.name} ${r.name} ${j === 0 ? 'entering' : 'exiting'}`}
-                        className={typed[c].trim() === '' ? 'missing' : ''} value={typed[c]}
-                        onFocus={(e) => e.target.select()} onChange={(e) => set({ [c]: e.target.value }, c)} />
-                    : c.slice(1)}
-                </td>
+    <section className="card pad" aria-label="Selected land use">
+      <h2>{use.name.trim() || 'Land use'}, {development.name.trim() || 'Development'}</h2>
+      <div className="row">
+        <label className="field grow"><span>Source</span><input type="text" value={use.source} onChange={(e) => change(() => ({ source: e.target.value }), 'source')} /></label>
+        <Field label="Daily trips" width={110}><input type="text" inputMode="decimal" value={use.daily} onChange={(e) => change(() => ({ daily: e.target.value }), 'daily')} /></Field>
+        {use.openingYear.trim() === String(countYear) && (
+          <Field label="Open when counted, %" width={170}>
+            <input type="text" inputMode="decimal" className={use.alreadyCounted.trim() === '' ? 'missing' : ''} value={use.alreadyCounted} onChange={(e) => change(() => ({ alreadyCounted: e.target.value }), 'counted')} />
+          </Field>
+        )}
+        <Field label="Trips entered" width={340}>
+          <select value={String(use.net)} onChange={(e) => change(() => ({ net: e.target.value === 'true' }))}>
+            <option value="false">Before reductions</option>
+            <option value="true">After internal capture and pass-by</option>
+          </select>
+        </Field>
+        <Field label="Pass-by as" width={160}>
+          <select value={use.passByInput} onChange={(e) => change(() => ({ passByInput: e.target.value as LandUseEntry['passByInput'] }))}>
+            <option value="trips">Entering trips</option>
+            <option value="percent">Percent</option>
+          </select>
+        </Field>
+      </div>
+      {changed && (
+        <div className="row middle notice">
+          <span className="grow">Trips are for ITE code {use.ite!.code}, {use.ite!.size} {use.ite!.unit}</span>
+          <button type="button" onClick={() => change(() => ({ ite: null }))}>Keep these trips</button>
+        </div>
+      )}
+      {development.capture && !use.net && (
+        <div className="scroll">
+          <table className="narrow">
+            <thead><tr><th>Internal capture</th>{periods.map((p) => <th key={p.id} className="num">{p.name}</th>)}</tr></thead>
+            <tbody>
+              {(['captureIn', 'captureOut'] as const).map((key, i) => (
+                <tr key={key}>
+                  <th scope="row">{i === 0 ? 'In, %' : 'Out, %'}</th>
+                  {periods.map((p) => {
+                    const value = (use.trips[p.id] ?? NO_TRIPS)[key];
+                    return <td key={p.id} className={value.trim() === '' ? 'num bad' : 'num'}><input type="text" inputMode="decimal" aria-label={`Internal capture ${p.name} ${i === 0 ? 'in' : 'out'}, %`} value={value} onChange={(e) => set(p, key, e.target.value)} /></td>;
+                  })}
+                </tr>
               ))}
-              <td className="num">{r.total}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </tbody>
+          </table>
+        </div>
+      )}
+      <span className="muted">Pass-by exiting = entering</span>
     </section>
-  );
-}
-
-function Totals({ plan, id, periods }: { plan: Plan; id: string; periods: Period[] }) {
-  const result = plan.developments.find((d) => d.entry.id === id);
-  if (!result) return null;
-  return (
-    <>
-      <h2>Total, all land uses</h2>
-      <table className="trips">
-        <thead><tr><th /><th className="num">New in</th><th className="num">New out</th><th className="num">Pass-by</th></tr></thead>
-        <tbody>
-          {periods.map((p) => {
-            const all = result.landUses.map((u) => u.reduced[p.id] ?? null);
-            const total = (of: (r: NonNullable<(typeof all)[number]>) => number) => (all.includes(null) ? '–' : show(all.reduce((n, r) => n + of(r!), 0)));
-            return <tr key={p.id}><th scope="row">{p.name}</th><td className="num">{total((r) => r.newTrips.in)}</td><td className="num">{total((r) => r.newTrips.out)}</td><td className="num">{total((r) => r.passByCars)}</td></tr>;
-          })}
-        </tbody>
-      </table>
-    </>
-  );
-}
-
-const unique = (values: string[]) => [...new Set(values)];
-/** The usual ITE period for each peak. The engineer can pick another one. */
-const PERIOD_CODES: Record<string, string> = { am: 'TASIDE', pm: 'TPSIDE' };
-const LOWEST_R2 = 0.75;
-
-function Ite({ landUse, periods, change, ite, setIte }: { landUse: LandUseEntry; periods: Period[]; change: ChangeUse; ite: IteFile | null; setIte: (file: IteFile) => void }) {
-  const [message, setMessage] = useState('');
-  const [picks, setPicks] = useState<Record<string, string>>({});
-  const load = async (file: File | undefined) => {
-    if (!file) return;
-    setMessage(`Reading ${file.name}`);
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const table = file.name.toLowerCase().endsWith('.db')
-        ? readTripDatabase(bytes, await initSqlJs({ locateFile: () => wasmUrl }))
-        : readTripTable(readXlsx(bytes) as Parameters<typeof readTripTable>[0]);
-      if (table.dataSets.length === 0) throw new Error(table.problems[0] ?? 'No trip data');
-      setIte({ name: file.name, table });
-      setMessage(table.problems.length > 0 ? `${table.problems.length} rows could not be read: ${table.problems.slice(0, 3).join('; ')}` : '');
-    } catch (error) {
-      setMessage(`${file.name}: ${(error as Error).message}`);
-    }
-  };
-  const code = Number(landUse.code.trim());
-  const sets = useMemo(() => ite?.table.dataSets.filter((d) => d.code === code) ?? [], [ite, code]);
-  useEffect(() => setPicks({}), [code]);
-  // Each list only offers what the choices above it leave.
-  let left = sets;
-  const pick = (key: 'setting' | 'subcategory' | 'unit') => {
-    const options = unique(left.map((d) => d[key]));
-    const value = options.includes(picks[key] ?? '') ? picks[key]! : key === 'unit' && options.includes(landUse.unit) ? landUse.unit : options.length === 1 ? options[0]! : '';
-    left = value ? left.filter((d) => d[key] === value) : [];
-    return { key, options, value };
-  };
-  const lists = [pick('setting'), pick('subcategory'), pick('unit')];
-  const [setting, subcategory, unit] = lists.map((l) => l.value) as [string, string, string];
-  const codes = [...new Map(left.map((d) => [d.periodCode, d.period]))];
-  const chosen = (p: Period) => picks[p.id] ?? (codes.some(([c]) => c === PERIOD_CODES[p.id]) ? PERIOD_CODES[p.id]! : '');
-  const size = number(landUse.size) ?? undefined;
-  const found = ite && unit ? periods.map((p) => ({
-    period: p,
-    trips: chosen(p) ? generateTrips(ite.table, { code, setting, subcategory, unit, periodCode: chosen(p) }, size, { lowestR2: LOWEST_R2 }) : null,
-  })) : [];
-  const usable = found.filter((f) => f.trips?.found);
-  const fill = () => change((u) => ({
-    unit, ite: { code: u.code, size: u.size, unit },
-    name: u.name.trim() || left[0]!.landUse,
-    source: `ITE LUC ${code}, ${usable.map(({ period, trips }) => `${period.name} ${trips!.found ? trips!.method : ''}`).join(', ')}`,
-    trips: { ...u.trips, ...Object.fromEntries(usable.map(({ period, trips }) => [period.id, {
-      ...(u.trips[period.id] ?? NO_TRIPS), ...(trips!.found ? { in: String(trips!.trips.in), out: String(trips!.trips.out) } : {}),
-    }])) },
-  }));
-  return (
-    <>
-      <h2>Trips from ITE file</h2>
-      <label className="field">
-        <span>{ite ? ite.name : 'Your ITE file (.db or .xlsx)'}</span>
-        <input type="file" accept=".db,.xlsx,.xlsm" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
-      </label>
-      {message && <span className="notice" role="status">{message}</span>}
-      {ite && (sets.length === 0 ? <span className="muted">{landUse.code.trim() ? `No data for LUC ${landUse.code}` : 'Enter an ITE code and size'}</span> : (
-        <>
-          <strong>{code} {sets[0]!.landUse}</strong>
-          {lists.map(({ key, options, value }) => options.length > 0 && (
-            <Field key={key} label={{ setting: 'Setting', subcategory: 'Subcategory', unit: 'Unit' }[key]}>
-              <select className={value ? '' : 'missing'} value={value} onChange={(e) => setPicks({ ...picks, [key]: e.target.value })}>
-                <option value="">Select</option>{options.map((o) => <option key={o}>{o}</option>)}
-              </select>
-            </Field>
-          ))}
-          {unit && found.map(({ period, trips }) => (
-            <div key={period.id} className="stack tight">
-              <Field label={`${period.name}, ITE period`}>
-                <select value={chosen(period)} onChange={(e) => setPicks({ ...picks, [period.id]: e.target.value })}>
-                  <option value="">None, type trips</option>{codes.map(([c, name]) => <option key={c} value={c}>{name}</option>)}
-                </select>
-              </Field>
-              {trips && (trips.found
-                ? <span>{trips.trips.in} in, {trips.trips.out} out, {trips.method}{trips.flags.map((f) => <span key={f} className="chip">{f}</span>)}</span>
-                : <span className="notice">{trips.reason}</span>)}
-            </div>
-          ))}
-          <button type="button" className="primary" disabled={usable.length === 0} onClick={fill}>Fill in trips</button>
-          <span className="muted">Fitted curve where R² is {LOWEST_R2} or more, otherwise average rate. Replaces the entered trips.</span>
-        </>
-      ))}
-    </>
   );
 }

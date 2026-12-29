@@ -1,4 +1,4 @@
-import { assignTrips, type Distribution, distributionProblems, movementShares } from './distribution.ts';
+import { assignTrips, type Distribution, distributionProblems, movementShares, type RouteKind } from './distribution.ts';
 import {
   type CaptureGroup,
   type CaptureSite,
@@ -9,7 +9,7 @@ import {
 import { findPassBy, type PassByTable, type TimePeriod } from './passByTable.ts';
 import { generateTrips, type TripDataChoice, type TripMethod, type TripTable } from './tripGeneration.ts';
 import { type InOut, reduceTrips, type TripInput } from './trips.ts';
-import { addVolumes, roundVolumes, type Volumes } from './volumes.ts';
+import { addTo, addVolumes, roundVolumes, type Volumes } from './volumes.ts';
 
 /** What changes for a land use from one study year on, such as when a later phase opens a driveway. */
 export interface LandUseChange {
@@ -179,15 +179,26 @@ export function siteCapture(
   return { ...internalCapture({ ...settings, trips }, timePeriod, automatic.capture), Other: { in: 0, out: 0 } };
 }
 
+export interface DevelopmentVolumes {
+  total: Volumes;
+  /** Whole vehicles that add up to the total on every movement. */
+  parts: Record<RouteKind, Volumes>;
+}
+
 /** Steps 8 to 11 for a group of developments: every land use in every open phase, rounded once. */
-export function developmentVolumes(
+export function developmentVolumes(...input: Parameters<typeof developmentParts>): Volumes {
+  return developmentParts(...input).total;
+}
+
+/** The same volumes, with trips in, trips out and pass-by cars apart. */
+export function developmentParts(
   developments: Development[],
   distributions: Distribution[],
   period: string,
   choice: PhaseChoice,
   automatic?: AutomaticShares,
-): Volumes {
-  const parts: Volumes[] = [];
+): DevelopmentVolumes {
+  const parts: Record<RouteKind, Volumes>[] = [];
   for (const development of developments) {
     let capture: Record<CaptureGroup, InOut> | undefined;
     for (const phase of development.phases) {
@@ -244,5 +255,18 @@ export function developmentVolumes(
       }
     }
   }
-  return roundVolumes(addVolumes(...parts));
+  const exact = { in: addVolumes(...parts.map((p) => p.in)), out: addVolumes(...parts.map((p) => p.out)), passBy: addVolumes(...parts.map((p) => p.passBy)) };
+  const total = roundVolumes(addVolumes(exact.in, exact.out, exact.passBy));
+  const rounded = { in: roundVolumes(exact.in), out: roundVolumes(exact.out), passBy: roundVolumes(exact.passBy) };
+  // Rounding each part can be a vehicle off the rounded total. The largest part takes it.
+  for (const [intersection, row] of Object.entries(total)) {
+    for (const [movement, volume] of Object.entries(row)) {
+      const of = (kind: RouteKind, from: Record<RouteKind, Volumes>) => from[kind][intersection]?.[movement] ?? 0;
+      const difference = volume - of('in', rounded) - of('out', rounded) - of('passBy', rounded);
+      if (difference === 0) continue;
+      const largest = (['in', 'out', 'passBy'] as const).reduce((a, b) => (Math.abs(of(b, exact)) > Math.abs(of(a, exact)) ? b : a));
+      addTo(rounded[largest], { intersection, movement }, difference);
+    }
+  }
+  return { total, parts: rounded };
 }

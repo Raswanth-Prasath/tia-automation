@@ -1,0 +1,152 @@
+import type { Plan, ScenarioResult, Step } from './scenarios.ts';
+import { cellKey, formatTime, slotKey, type Study } from './study.ts';
+import { fileHeader, type FileResult, locate, nodeName, readable, type Results, type SheetName } from './results.ts';
+import type { Scope } from './scope.ts';
+
+/** A box, a list or a button on the to-do list that changes the same value as its own screen. */
+export type Fix =
+  | { kind: 'number'; value: string; unit: string; set: (study: Study, value: string) => Study }
+  | { kind: 'pick'; value: string; options: [string, string][]; set: (study: Study, value: string) => Study }
+  | { kind: 'confirm'; note: string; set: (study: Study) => Study };
+
+export interface ToDo {
+  key: string;
+  step: Step;
+  title: string;
+  /** Where it is, next to the name of the step. */
+  where: string;
+  /** Scenarios and periods that this stops, by ScenarioResult key. */
+  blocks: string[];
+  node?: number;
+  period?: string;
+  sheet?: SheetName;
+  cell?: { row: number; header: string } | null;
+  /** The development it belongs to. */
+  development?: string;
+  fix?: Fix;
+}
+
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Says that another problem holds this one back, which is on the list itself. */
+const isRepeat = (text: string) => /Network peak hour needs intersection|\(Setup\b/.test(text);
+
+/** Splits "Intersection 2, PM: counts not checked" into where and what. */
+function split(text: string): { title: string; where: string } {
+  const at = text.indexOf(': ');
+  return at < 0 ? { title: upper(text), where: '' } : { title: upper(text.slice(at + 2)), where: text.slice(0, at) };
+}
+
+/** Every open problem of the study, once, in the order of the steps. */
+export function findToDo(study: Study, results: Results, plan: Plan, scope: Scope, scenarios: ScenarioResult[]): ToDo[] {
+  const list = new Map<string, ToDo>();
+  const stops = (test: (error: ScenarioResult['errors'][number], s: ScenarioResult) => boolean) =>
+    scenarios.filter((s) => s.errors.some((e) => test(e, s))).map((s) => s.key);
+  const add = (step: Step, text: string, more: Partial<ToDo> = {}) => {
+    if (!list.has(text)) list.set(text, { key: text, step, ...split(text), blocks: stops((e) => e.text === text), ...more });
+  };
+  const { network } = results;
+
+  for (const { entry, errors } of plan.developments) for (const e of errors) add('trips', e, { development: entry.id });
+  if (plan.developments.length === 0) add('trips', 'No development');
+  for (const e of scope.errors) add('scope', e);
+
+  for (const f of results.files) {
+    if (f.file.trucksIncluded !== null) continue;
+    const text = results.setupErrors.find((e) => e.startsWith(`${f.file.name}: `))!;
+    add('setup', text, {
+      title: 'Vehicles sheet not set', where: f.file.name,
+      fix: {
+        kind: 'pick', value: '', options: [['', 'Select'], ['false', 'Excludes trucks'], ['true', 'Includes trucks']],
+        set: (s, value) => ({ ...s, countFiles: s.countFiles.map((c) => (c.id === f.file.id && value !== '' ? { ...c, trucksIncluded: value === 'true' } : c)) }),
+      },
+    });
+  }
+  for (const e of results.setupErrors) add('setup', e);
+
+  for (const f of study.networks) for (const e of results.networks.get(f.id)?.problems ?? []) add('setup', `${f.name}: ${e.message} (line ${e.line})`, { title: e.message, where: `${f.name}, line ${e.line}` });
+
+  for (const f of results.files) for (const p of f.problems) addProblem(f, p);
+  function addProblem(f: FileResult, p: FileResult['problems'][number]): void {
+    const at = locate(results, f, p);
+    const key = `${f.file.id} ${p.sheet} ${p.row} ${p.message}`;
+    if (!at) {
+      add('setup', key, { title: readable(network, 0, p.message), where: `${f.file.name}, ${p.sheet}${p.row === null ? '' : ` row ${p.row}`}` });
+      return;
+    }
+    const slot = results.slots.get(slotKey(at.node, at.period))!;
+    const row = slot.rows[p.sheet].find((r) => r.row === p.row)!;
+    const where = `${nodeName(network, at.node)}, ${slot.period.name}`;
+    const place = { node: at.node, period: at.period, sheet: p.sheet };
+    const blank = /^(.+) (?:is|are) blank or unreadable$/.exec(p.message)?.[1]!.split(', ') ?? [];
+    if (blank.length === 0 || blank.length > 4) {
+      add('counts', key, { title: `${readable(network, at.node, p.message)} at ${formatTime(row.start)}`, where, ...place, cell: at.header === null ? null : { row: row.row, header: at.header } });
+      return;
+    }
+    for (const header of blank) {
+      const cell = cellKey(f.file.id, p.sheet, row.row, fileHeader(f.file, p.sheet, row.row, header));
+      const unit = p.sheet === 'Vehicles' ? 'vehicles' : p.sheet.toLowerCase();
+      add('counts', `${key} ${header}`, {
+        title: `${header} blank at ${formatTime(row.start)}`, where, ...place, cell: { row: row.row, header },
+        fix: {
+          kind: 'number', value: study.corrections[cell]?.value ?? '', unit,
+          set: (s, value) => ({ ...s, corrections: { ...s.corrections, [cell]: { reason: '', ...s.corrections[cell], value } } }),
+        },
+      });
+    }
+  }
+
+  for (const slot of results.slots.values()) {
+    const { node, period } = slot;
+    const key = slotKey(node, period.id);
+    const place = { node, period: period.id, where: `${nodeName(network, node)}, ${period.name}` };
+    const blocks = stops((e, s) => e.node === node && s.period.id === period.id);
+    for (const e of slot.errors.filter((x) => !isRepeat(x))) {
+      add('counts', `Intersection ${node}, ${period.name}: ${e}`, {
+        title: upper(e), ...place, blocks,
+        ...(/^(No truck counts\. Enter|Heavy vehicle %)/.test(e) ? {
+          title: e.startsWith('No') ? 'Heavy vehicle % missing' : e,
+          fix: {
+            kind: 'number' as const, value: study.truckPercents[key] ?? '', unit: '% heavy vehicles',
+            set: (s: Study, value: string) => ({ ...s, truckPercents: { ...s.truckPercents, [key]: value } }),
+          },
+        } : {}),
+      });
+    }
+    if (!slot.checked) add('counts', `Intersection ${node}, ${period.name}: counts not checked`, { ...place, blocks });
+  }
+
+  const { future } = results;
+  for (const y of future.years) {
+    const name = y.entry.year.trim() || 'New year';
+    const change = (value: Partial<typeof y.entry>) => (s: Study): Study => ({ ...s, futureYears: s.futureYears.map((x) => (x.id === y.entry.id ? { ...x, ...value } : x)) });
+    for (const e of y.errors) {
+      const text = `${name}: ${e}`;
+      // Years are typed on Scope.
+      if (/^year /.test(e)) add('scope', text, { where: y.entry.name });
+      else if (e === 'growth rate missing') add('growth', text, { fix: { kind: 'number', value: y.entry.rate, unit: '% per year', set: (s, rate) => change({ rate })(s) } });
+      else if (e === 'Synchro network not assigned') {
+        add('growth', text, { fix: {
+          kind: 'pick', value: '', options: [['', 'Select'], ...study.networks.map((n): [string, string] => [n.id, n.name])], set: (s, network) => change({ network: network || null })(s),
+        } });
+      } else add('growth', text);
+    }
+    if (y.errors.length === 0 && !y.confirmed) {
+      add('growth', `${name}: growth rate not confirmed`, { fix: { kind: 'confirm', note: `${y.entry.rate.trim()}% ${y.entry.method}`, set: change({ confirmed: y.signature }) } });
+    }
+  }
+  const settings = 'PHF and heavy vehicle settings not confirmed';
+  if (future.errors.includes(settings)) {
+    add('growth', settings, { fix: { kind: 'confirm', note: `PHF by ${study.phfMethod}`, set: (s) => ({ ...s, settingsConfirmed: future.settingsSignature }) } });
+  }
+  for (const e of future.errors) if (e === 'No future year') add('scope', e); else add('growth', e);
+
+  for (const r of plan.routing) for (const e of r.errors) add('distribution', `${r.development.name.trim() || 'Development'}: ${e}`, { development: r.development.id });
+  for (const e of plan.routeErrors) add('distribution', e);
+
+  // A rate that is missing can't be confirmed yet, so that waits.
+  const unfinished = new Set(future.years.filter((y) => y.errors.length > 0).map((y) => `${y.entry.year.trim()}: growth rate not confirmed`));
+  // What only the scenarios found, such as a volume below 0.
+  for (const s of scenarios) for (const e of s.errors) if (!isRepeat(e.text) && !unfinished.has(e.text)) add(e.step, e.text, e.node === undefined ? {} : { node: e.node, period: s.period.id });
+  return [...list.values()];
+}

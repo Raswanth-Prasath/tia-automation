@@ -34,7 +34,11 @@ export interface YearResult {
 export interface Scenario {
   name: string;
   year: number;
-  kind: 'existing' | 'no build' | 'build';
+  kind: 'existing' | 'no build' | 'build' | 'improved';
+  /** The network of an improvement scenario. The other ones use the network of their year. */
+  network?: string | null;
+  /** Which improvement scenario it is. */
+  improvement?: string;
 }
 
 export interface Future {
@@ -141,6 +145,8 @@ export function findFuture(study: Study, results: Omit<Results, 'future'>): Futu
     ...future.flatMap((year): Scenario[] => [
       { name: `${year} No Build`, year, kind: 'no build' },
       { name: `${year} Build`, year, kind: 'build' },
+      ...study.improvements.filter((m) => m.year === years.find((y) => y.year === year)!.entry.id).map((m, i): Scenario => (
+        { name: `${year} Build with improvements${i === 0 ? '' : ` ${i + 1}`}`, year, kind: 'improved', network: m.network, improvement: m.id })),
     ]),
   ];
   return { countYear, years, scenarios, existing, gaps, balanced, settingsConfirmed, settingsSignature, errors };
@@ -225,6 +231,7 @@ function findYear(
       after: rows.reduce((total, r) => total + sum(grownVolumes(r!, factor)), 0),
     }];
   });
-  const signature = JSON.stringify([countYear, year, percent, entry.method]);
+  // The years come from Scope, and changing one there doesn't change the rate that was confirmed.
+  const signature = JSON.stringify([percent, entry.method]);
   return { entry, year, factors, factor, totals, errors, signature, confirmed: factor !== null && entry.confirmed === signature };
 }

@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { type Direction, findMovement, type Turn } from '../synchro/network.ts';
 import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
 import type { Issue, Plan, ScenarioResult } from '../study/scenarios.ts';
 import type { Volumes as VolumeTable } from '../volumes/volumes.ts';
 import { type MapView, NetworkMap, type Point } from './NetworkMap.tsx';
-import { Issues, Segments } from './parts.tsx';
-import { Picker } from './Trips.tsx';
+import { Check, Issues, Segments, Title } from './parts.tsx';
+import type { Go } from './place.ts';
 
 /** How each period is written on the map. */
 const MARKS: Record<string, [string, string]> = { am: ['', ''], mid: ['(', ')'], pm: ['[', ']'], sat: ['{', '}'], sun: ['<', '>'], school: ['|', '|'] };
@@ -26,20 +26,22 @@ function partsOf(s: ScenarioResult, node: string, counted: boolean): Part[] {
     if (counted) parts.push({ name: 'Growth', values: s.growth });
     parts.push({ name: 'Other developments', values: s.others }, ...row('Rounding up to 5', s.rounding));
   }
-  if (kind === 'build') parts.push({ name: 'Site', values: s.site }, ...row('Blocked turns', s.rerouted));
+  const build = kind === 'build' || kind === 'improved';
+  if (build) parts.push({ name: 'Site in', values: s.siteParts.in }, { name: 'Site out', values: s.siteParts.out }, ...row('Pass-by', s.siteParts.passBy), ...row('Closed turns', s.rerouted));
   const rest = Object.fromEntries(Object.entries(s.volumes[node] ?? {}).map(([m, v]) => [m, v - parts.reduce((n, p) => n + (p.values[node]?.[m] ?? 0), 0)]));
   parts.push(...row('From adjacent intersections', { [node]: rest }));
-  if (kind === 'build' && counted) {
-    const at = parts.findIndex((p) => p.name === 'Site');
+  if (build && counted) {
+    const at = parts.findIndex((p) => p.name === 'Site in');
     const before = parts.slice(0, at);
     const sums = Object.fromEntries(Object.keys(s.volumes[node] ?? {}).map((m) => [m, before.reduce((n, p) => n + (p.values[node]?.[m] ?? 0), 0)]));
     parts.splice(at, 0, { name: 'No Build', values: { [node]: sums }, total: true });
   }
-  return [...parts, { name: { existing: 'Existing', 'no build': 'No Build', build: 'Build' }[kind], values: s.volumes, total: true }];
+  return [...parts, { name: { existing: 'Existing', 'no build': 'No Build', build: 'Build', improved: 'Build with improvements' }[kind], values: s.volumes, total: true }];
 }
 
-export function Volumes({ results, plan, scenarios, go }: { results: Results; plan: Plan; scenarios: ScenarioResult[]; go: (issue: Issue, period: string) => void }) {
-  const [view, setView] = useState<'map' | 'table'>('map');
+export function Volumes({ results, plan, scenarios, goTo, go }: { results: Results; plan: Plan; scenarios: ScenarioResult[]; goTo: (issue: Issue, period: string) => void; go: Go }) {
+  const [view, setView] = useState<'map' | 'both' | 'table'>('both');
+  const [legend, setLegend] = useState(false);
   const [name, setName] = useState('');
   const [periodId, setPeriod] = useState('');
   const [node, setNode] = useState('');
@@ -54,7 +56,7 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
   const area = s && plan.area.networks.get(s.networkId);
 
   if (!s || !area || !period) {
-    return <main className="screen"><div className="content"><h1>Turning movement volumes</h1><span className="notice">No scenarios yet. Complete Setup and Counts.</span></div></main>;
+    return <main className="screen"><div className="content"><Title text="Turning movement volumes" step="volumes" go={go} /><span className="notice">No scenarios yet. Add the study years on Scope and the counts on Setup.</span></div></main>;
   }
   const { network, matches, intersections } = area;
   const at = intersections.find((i) => i.id === node) ?? intersections[0];
@@ -76,29 +78,60 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
     .map((p, i) => { const v = p.values[at!.id]![on.id]!; return `${i === 0 ? (v < 0 ? '−' : '') : v < 0 ? '− ' : '+ '}${Math.abs(v)} ${p.name.toLowerCase()}`; }).join(' ');
   const shown = results.periods.filter((p) => !off.includes(p.id));
 
+  const tools = (zoom: ReactNode) => (
+    <div className="row middle">
+      <select className="pickwide" aria-label="Scenario" value={picked} onChange={(e) => setName(e.target.value)}>{names.map((n) => <option key={n}>{n}</option>)}</select>
+      {zoom && <div className="checks" role="group" aria-label="Periods on the map">
+        {results.periods.map((p) => (
+          <Check key={p.id} on={!off.includes(p.id)} set={(yes) => setOff(yes ? off.filter((x) => x !== p.id) : [...off, p.id])}>{p.name} <strong>{marked(p.id, 'XX')}</strong></Check>
+        ))}
+      </div>}
+      <span className="fill" />
+      {zoom && <button type="button" aria-expanded={legend} onClick={() => setLegend(!legend)}>Legend</button>}
+      {zoom}
+    </div>
+  );
+
   return (
     <main className="screen">
-      <div className="content">
-        <h1>Turning movement volumes</h1>
+      <div className="content tight">
+        <Title text="Turning movement volumes" step="volumes" go={go}>
+          <Segments label="View" value={view} onPick={setView} options={[{ id: 'map', text: 'Map' }, { id: 'both', text: 'Both' }, { id: 'table', text: 'Table' }]} />
+        </Title>
+        {view === 'table' ? tools(null) : (
+          <div className="overmap">
+            <NetworkMap network={network} height={view === 'map' ? 640 : 440} margin={34 * shown.length + 50} focus={focus} label={`Volumes, ${picked}`} head={tools}>
+              {(map) => <MapVolumes {...{ map, area, listOf, shown, movement }} scenarios={here} node={at?.id ?? ''}
+                pick={(n, m) => { setNode(n); setMovement(m); }} />}
+            </NetworkMap>
+            {legend && (
+              <div className="legend" role="group" aria-label="Legend">
+                <strong>Legend</strong>
+                <span>{shown.map((p) => marked(p.id, p.name)).join(' ') || 'No period selected'}</span>
+                <Key text="Volume, vph"><path d={ARROWS.through} transform="translate(12 12)" {...ARROW} /></Key>
+                <Key text="Intersection number"><circle cx="12" cy="12" r="10" fill="var(--page)" stroke="var(--ink)" strokeWidth="1.5" /><text x="12" y="16" textAnchor="middle" fontSize="var(--text-note)" fontWeight="600">1</text></Key>
+                <Key text="Selected movement"><rect x="0" y="4" width="24" height="16" rx="2" fill="var(--ready-back)" /></Key>
+                <Key text="Signal"><Signal x={12} y={12} /></Key>
+                <Key text="Stop sign"><Stop x={12} y={12} /></Key>
+                <Key text="No volume"><text x="12" y="16" textAnchor="middle" fontWeight="600">–</text></Key>
+              </div>
+            )}
+          </div>
+        )}
         <div className="row middle">
-          <Picker label="Scenario" list={names.map((n) => ({ id: n, text: n }))} value={picked!} onPick={setName} />
-          <Segments label="View" value={view} onPick={setView} options={[{ id: 'map', text: 'Map' }, { id: 'table', text: 'Table' }]} />
-        </div>
-        <div className="row middle">
-          <Segments label="Period" value={period.id} onPick={setPeriod} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
-          <select className="auto" aria-label="Intersection" value={at?.id} onChange={(e) => { setNode(e.target.value); setMovement(''); setFocus(Number(e.target.value)); }}>
+          <select className="pickwide" aria-label="Intersection" value={at?.id} onChange={(e) => { setNode(e.target.value); setMovement(''); setFocus(Number(e.target.value)); }}>
             {intersections.map((i) => <option key={i.id} value={i.id}>{i.id}  {nodeName(network, Number(i.id))}{i.counted ? '' : ' (no count)'}</option>)}
           </select>
+          <Segments label="Period" value={period.id} onPick={setPeriod} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
+          <div className="bar grow" role="group" aria-label="Selected movement">
+            <strong>{on ? on.name : 'No movement selected'}</strong>
+            <span role="status">{on && s.volumes[at!.id] && `= ${formula || '0'} = ${s.volumes[at!.id]![on.id]}`}</span>
+          </div>
         </div>
-        {s.errors.length > 0 && <Issues issues={s.errors} go={(issue) => go(issue, period.id)} />}
-        <div className="bar" role="group" aria-label="Selected movement">
-          <strong>{on ? `${on.name} at ${at!.id}  ${nodeName(network, Number(at!.id))}` : 'No movement selected'}</strong>
-          <span role="status">{on && s.volumes[at!.id] && `= ${formula || '0'} = ${s.volumes[at!.id]![on.id]}`}</span>
-        </div>
-        {view === 'table' ? (
+        {view !== 'map' && (
           <div className="scroll">
-            <table className="grid">
-              <thead><tr><th scope="col">{s.scenario.name}, {period.name}</th>{list.map((m) => <th key={m.id} scope="col">{m.name}</th>)}</tr></thead>
+            <table className="grid parts" style={{ minWidth: 232 + 52 * list.length }}>
+              <thead><tr><th scope="col" aria-label="Part" />{list.map((m) => <th key={m.id} scope="col" className={m.id === movement ? 'on' : ''}>{m.name}</th>)}</tr></thead>
               <tbody>
                 {parts.map((p, i) => (
                   <tr key={`${p.name} ${i}`} className={p.total ? 'sum' : ''}>
@@ -112,33 +145,10 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
               </tbody>
             </table>
           </div>
-        ) : (
-          <NetworkMap network={network} height={620} margin={34 * shown.length + 50} focus={focus} label={`Volumes, ${picked}`}>
-            {(map) => <MapVolumes {...{ map, area, listOf, shown, movement }} scenarios={here} node={at?.id ?? ''}
-              pick={(n, m) => { setNode(n); setMovement(m); }} />}
-          </NetworkMap>
         )}
+        {s.errors.length > 0 && <Issues issues={s.errors} go={(issue) => goTo(issue, period.id)} />}
         {plan.area.leftOut.length > 0 && <span className="muted">No volumes at {plan.area.leftOut.join(', ')}: not counted, and their volumes can't be found from adjacent intersections</span>}
       </div>
-      {view === 'map' && (
-        <aside><div className="side">
-          <h2>Legend</h2>
-          <div className="lines">
-            {results.periods.map((p) => (
-              <div key={p.id}>
-                <label className="check grow"><input type="checkbox" checked={!off.includes(p.id)} onChange={() => setOff(off.includes(p.id) ? off.filter((x) => x !== p.id) : [...off, p.id])} />{p.name}</label>
-                <strong>{marked(p.id, 'XX')}</strong>
-              </div>
-            ))}
-          </div>
-          <span>Label format<br /><strong>{shown.map((p) => marked(p.id, p.name)).join(' ') || 'No period selected'}</strong></span>
-          <Key text="Volume, vph"><path d={ARROWS.through} transform="translate(12 12)" {...ARROW} /></Key>
-          <Key text="Intersection number"><circle cx="12" cy="12" r="10" fill="var(--page)" stroke="var(--ink)" strokeWidth="1.5" /><text x="12" y="16" textAnchor="middle" fontSize="var(--text-note)" fontWeight="600">1</text></Key>
-          <Key text="Signal"><Signal x={12} y={12} /></Key>
-          <Key text="Stop sign"><Stop x={12} y={12} /></Key>
-          <span className="muted">Zoom in to see the volumes of intersections that are close together. The selected one always shows.</span>
-        </div></aside>
-      )}
     </main>
   );
 }

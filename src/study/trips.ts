@@ -25,16 +25,16 @@ export interface DevelopmentResult {
 const share = (text: string): number => (number(text) ?? NaN) / 100;
 
 /** What a land use in one period is as input for the calculation, or the reason it can't be used. */
-function readTrips(development: DevelopmentEntry, typed: TripEntry) {
+function readTrips(development: DevelopmentEntry, landUse: LandUseEntry, typed: TripEntry) {
   const [enter, exit] = [number(typed.in), number(typed.out)];
   if (enter === null || exit === null || enter < 0 || exit < 0) return 'entering or exiting trips missing';
   const passBy = number(typed.passBy);
   if (passBy === null || passBy < 0) return 'pass-by missing. Enter 0 for none';
-  const internal = development.capture && !development.net ? { in: share(typed.captureIn), out: share(typed.captureOut) } : { in: 0, out: 0 };
+  const internal = development.capture && !landUse.net ? { in: share(typed.captureIn), out: share(typed.captureOut) } : { in: 0, out: 0 };
   if (![internal.in, internal.out].every((s) => s >= 0 && s < 1)) return 'internal capture % missing';
   return {
-    in: enter, out: exit, internal, passBy: development.passByInput === 'trips' ? { cars: passBy } : passBy / 100, order: 'internal first' as const,
-    alreadyRemoved: { internal: development.net, passBy: development.net },
+    in: enter, out: exit, internal, passBy: landUse.passByInput === 'trips' ? { cars: passBy } : passBy / 100, order: 'internal first' as const,
+    alreadyRemoved: { internal: landUse.net, passBy: landUse.net },
   };
 }
 
@@ -52,7 +52,7 @@ function readLandUse(development: DevelopmentEntry, entry: LandUseEntry, periods
   const trips: Development['phases'][number]['landUses'][number]['trips'] = {};
   for (const period of periods) {
     reduced[period.id] = null;
-    const input = readTrips(development, entry.trips[period.id] ?? NO_TRIPS);
+    const input = readTrips(development, entry, entry.trips[period.id] ?? NO_TRIPS);
     if (typeof input === 'string') { errors.push(`${period.name} ${input}`); continue; }
     try {
       reduced[period.id] = reduceTrips(input);

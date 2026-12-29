@@ -10,14 +10,14 @@ const withDriveway = (): NetworkFile => ({
   id: 'n2', name: 'driveway.csv', text: readFileSync(new URL('../fixtures/synchro/driveway.csv', import.meta.url), 'utf8'), encoding: 'utf-8',
 });
 const landUse = (change: Partial<LandUseEntry> = {}): LandUseEntry => ({
-  id: 'u1', name: 'Shops', code: '', size: '', unit: '', openingYear: '2035', alreadyCounted: '', source: '', ite: null,
+  id: 'u1', name: 'Shops', code: '', size: '', unit: '', openingYear: '2035', alreadyCounted: '', source: '', ite: null, daily: '', net: false, passByInput: 'trips',
   trips: { am: { in: '120', out: '80', passBy: '20', captureIn: '', captureOut: '' } }, ...change,
 });
 const site = (change: Partial<DevelopmentEntry> = {}): DevelopmentEntry => ({
-  id: 'd1', name: 'Site', kind: 'site', net: false, capture: false, passByInput: 'trips', landUses: [landUse()], routing: 'percent',
+  id: 'd1', name: 'Site', kind: 'site', capture: false, landUses: [landUse()], routing: 'percent',
   gateways: { 101: '60', 102: '40' }, outside: '', driveways: { 107: '100' }, routes: [], passBy: { EB: '50', WB: '50' }, ...change,
 });
-const year = (change: Partial<FutureYear> = {}): FutureYear => ({ id: 'y1', year: '2040', rate: '0', method: 'compounded', source: '', network: 'n2', confirmed: '', ...change });
+const year = (change: Partial<FutureYear> = {}): FutureYear => ({ id: 'y1', name: '', after: null, year: '2040', rate: '0', method: 'compounded', source: '', network: 'n2', confirmed: '', ...change });
 
 /** Confirms and checks everything, as the engineer would. */
 function run(change: Partial<Study> = {}) {
@@ -79,21 +79,21 @@ describe('scenario volumes', () => {
   it('are not given while something is missing', () => {
     const noShare = run({ developments: [site({ gateways: { 101: '60' } })] });
     expect(noShare.plan.routeErrors).toEqual(['Site: Trips by road add up to 60%, not 100%']);
-    expect(noShare.at('build').errors.map((e) => e.step)).toEqual([5]);
+    expect(noShare.at('build').errors.map((e) => e.step)).toEqual(['distribution']);
     expect(noShare.at('build').volumes).toEqual({});
     expect(noShare.at('no build').errors).toEqual([]);
     const noRate = run({ futureYears: [year({ rate: '' })] });
     expect(noRate.at('no build').volumes).toEqual({});
-    expect(noRate.at('no build').errors[0]).toMatchObject({ step: 3 });
+    expect(noRate.at('no build').errors[0]).toMatchObject({ step: 'growth' });
     const noTrips = run({ developments: [site({ landUses: [landUse({ trips: {} })] })] });
-    expect(noTrips.at('build').errors).toContainEqual({ step: 4, text: 'Site, Shops: AM entering or exiting trips missing' });
+    expect(noTrips.at('build').errors).toContainEqual({ step: 'trips', text: 'Site, Shops: AM entering or exiting trips missing' });
     const noYear = run({ developments: [site({ landUses: [landUse({ openingYear: '' })] })] });
     expect(noYear.plan.tripErrors).toEqual(['Site, Shops: opening year missing']);
   });
 });
 
 describe('trips of a land use', () => {
-  const adjusted = (change: Partial<DevelopmentEntry>) => run({ developments: [site(change)] }).plan.developments[0]!.landUses[0]!.reduced.am;
+  const adjusted = (change: Partial<LandUseEntry>) => run({ developments: [site({ landUses: [landUse(change)] })] }).plan.developments[0]!.landUses[0]!.reduced.am;
   it('take pass-by off once', () => {
     expect(adjusted({})).toEqual({ newTrips: { in: 100, out: 60 }, passByCars: 20 });
     expect(adjusted({ net: true })).toEqual({ newTrips: { in: 120, out: 80 }, passByCars: 20 });
@@ -132,8 +132,18 @@ describe('Synchro files', () => {
     const { s } = run();
     const again = (change: Partial<Study>) => { const x = { ...s, ...change }; const r = calculate(x); const p = findPlan(x, r); return findFiles(x, r, p, findScenarios(x, r, p)); };
     const { [`${NODES[1]}|am`]: _, ...checked } = s.checked;
-    expect(again({ checked }).map((f) => [f.signature, f.errors])).toEqual(Array(3).fill(['', [{ step: 2, text: 'Intersection 2, AM: counts not checked', node: 2 }]]));
+    expect(again({ checked }).map((f) => [f.signature, f.errors])).toEqual(Array(3).fill(['', [{ step: 'counts', text: 'Intersection 2, AM: counts not checked', node: 2 }]]));
     const more = again({ developments: [site({ landUses: [landUse({ trips: { am: { in: '130', out: '80', passBy: '20', captureIn: '', captureOut: '' } } })] })] });
     expect(more.map((f, i) => f.signature === again({})[i]!.signature)).toEqual([true, true, false]);
+  });
+});
+
+describe('improvement scenarios', () => {
+  it('have the Build volumes of their year, on their own network', () => {
+    const improved = { ...withDriveway(), id: 'n3', name: 'improved.csv' };
+    const { at, files } = run({ networks: [networkFile(), withDriveway(), improved], improvements: [{ id: 'm1', year: 'y1', network: 'n3' }] });
+    expect(at('improved').errors).toEqual([]);
+    expect(at('improved').volumes).toEqual(at('build').volumes);
+    expect(files).toHaveLength(4);
   });
 });

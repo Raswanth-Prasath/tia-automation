@@ -40,7 +40,7 @@ export function roadsOf(network: Network): Road[] {
 }
 
 /** The Synchro network, drawn from its node positions. Drag to move, and use the mouse wheel to zoom. */
-export function NetworkMap({ network, height = 520, margin = 60, focus, label, children }: {
+export function NetworkMap({ network, height = 520, margin = 60, focus, label, head, children }: {
   network: Network;
   height?: number;
   /** Room for labels around the network. */
@@ -48,6 +48,8 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, c
   /** Moves here when it changes. */
   focus?: number | undefined;
   label: string;
+  /** The row above the map, which gets the zoom buttons. */
+  head: (zoom: ReactNode) => ReactNode;
   children: (view: MapView) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -112,24 +114,30 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, c
     return p ? Math.min(...[...points].filter(([id]) => id !== node).map(([, q]) => Math.hypot(q.x - p.x, q.y - p.y))) : 0;
   };
   const hidden = network.nodes.length - nodes.length;
-  return (
-    <div className="card map">
-      <div ref={box} className="canvas" style={{ height }} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }}
-        onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); }}>
-        <svg width={width} height={height} role="group" aria-label={label}>
-          {children({ at, room, roads: roadsOf(network) })}
-          <g transform={`translate(${width - 30} 14)`} aria-label="North is up">
-            <text x="0" y="12" textAnchor="middle" fontWeight="600">N</text>
-            <path d="M0 18L9 42L0 36L-9 42Z" fill="currentColor" />
-          </g>
-        </svg>
-      </div>
-      <div className="row middle zoom">
-        <span className="muted grow">{hidden > 0 ? `${hidden} nodes have no position in Synchro and are not drawn` : 'Drag to move, mouse wheel to zoom'}</span>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(0.8)}>−</button>
-        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
-        <button type="button" onClick={() => setCamera(null)}>Show all</button>
-      </div>
+  const zoom = (
+    <div className="row middle" role="group" aria-label="Zoom">
+      <button type="button" className="square" aria-label="Zoom out" onClick={() => zoomBy(0.8)}>−</button>
+      <button type="button" className="square" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
+      <button type="button" onClick={() => setCamera(null)}>Show all</button>
     </div>
+  );
+  return (
+    <>
+      {head(zoom)}
+      <div className="map">
+        <div ref={box} className="canvas" style={{ height }} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }}
+          onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); }}>
+          <svg width={width} height={height} role="group" aria-label={label}>
+            {children({ at, room, roads: roadsOf(network) })}
+            <g transform={`translate(${width - 32} 14)`} aria-label="North is up">
+              <rect x="-16" y="-4" width="32" height="52" rx="4" fill="var(--page)" opacity="0.8" />
+              <text x="0" y="12" textAnchor="middle" fontWeight="600">N</text>
+              <path d="M0 18L9 42L0 36L-9 42Z" fill="currentColor" />
+            </g>
+          </svg>
+        </div>
+      </div>
+      {hidden > 0 && <span className="muted">{hidden} nodes have no position in Synchro and are not drawn</span>}
+    </>
   );
 }
