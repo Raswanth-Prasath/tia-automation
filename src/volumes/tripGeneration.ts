@@ -138,6 +138,8 @@ export type GeneratedTrips =
       found: true;
       trips: InOut & { total: number };
       method: 'fitted curve' | 'average rate';
+      /** The share of trips that enter, ITE's or the engineer's. */
+      entering: number;
       dataSet: TripDataSet;
       /** Things to check. They do not change the trips. */
       flags: string[];
@@ -182,5 +184,5 @@ export function generateTrips(table: TripTable, choice: TripDataChoice, size: nu
   if (studies < 3) flags.push(`Only ${studies} ${studies === 1 ? 'study' : 'studies'}`);
   const total = round(exact);
   const inbound = round(total * entering);
-  return { found: true, trips: { total, in: inbound, out: total - inbound }, method, dataSet, flags };
+  return { found: true, trips: { total, in: inbound, out: total - inbound }, method, entering, dataSet, flags };
 }

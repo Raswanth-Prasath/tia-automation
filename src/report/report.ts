@@ -228,7 +228,7 @@ function trips({ plan, results }: ReportInput): string {
     'External trips = trips × (1 − internal capture). New trips = external trips − pass-by cars, in each direction.',
     'Pass-by cars turn in and back out, so the same number comes off each direction. Typed as a percent: pass-by cars = percent × (external trips in + external trips out) ÷ 2.',
     'New trips are not rounded here. Volumes are rounded once, after all land uses are added.',
-  ].map(paragraph).join('') + plan.developments.map((d) => block(`${d.entry.name.trim() || 'Development'} (${d.entry.kind === 'site' ? 'Build only' : 'No Build and Build'})`, landUses(d, results), list(d.warnings))).join('');
+  ].map(paragraph).join('') + plan.developments.map((d) => block(`${d.entry.name.trim() || 'Development'} (${d.entry.kind === 'site' ? 'Build only' : 'No Build and Build'})`, landUses(d, results), iteData(d, results), list(d.warnings))).join('');
 }
 
 function landUses({ entry, landUses: uses }: DevelopmentResult, { periods, future }: Results): string {
@@ -246,6 +246,29 @@ function landUses({ entry, landUses: uses }: DevelopmentResult, { periods, futur
       ];
     })),
   });
+}
+
+/** The rate or equation behind the trips that came from the ITE file. */
+function iteData({ landUses: uses }: DevelopmentResult, { periods }: Results): string {
+  const rows = uses.flatMap(({ entry: u }) => periods.flatMap((p): Cell[][] => {
+    const from = u.ite?.periods?.[p.id];
+    if (!u.ite || !from) return [];
+    const { size } = u.ite;
+    const { method, averageRate, curve } = from;
+    const typed = u.trips[p.id];
+    const plus = (b: number) => `${b < 0 ? '−' : '+'} ${Math.abs(b)}`;
+    const equation = method === 'average rate' || !curve ? `T = ${averageRate} × ${size}`
+      : curve.form === 'log' ? `ln(T) = ${curve.a} × ln(${size}) ${plus(curve.b)}` : `T = ${curve.a} × ${size} ${plus(curve.b)}`;
+    const changed = number(typed?.in ?? '') !== from.in || number(typed?.out ?? '') !== from.out;
+    return [[
+      u.name.trim() || 'Land use', `${u.ite.code} ${size} ${u.ite.unit}`, [u.ite.setting, u.ite.subcategory].filter((x) => x && x !== 'None').join(', '), p.name, from.period, method, equation,
+      [...from.flags, ...(changed ? ['Trips changed by hand after this'] : [])].join('. '),
+      curve?.r2, from.studies, show(100 * from.entering), from.in + from.out, from.in, from.out,
+    ]];
+  }));
+  if (rows.length === 0) return '';
+  return paragraph('Trips from the ITE file. T = trips in and out together, rounded, then split by the share that enters.')
+    + table({ heads: ['Land use', 'Code and size', 'Setting', 'Period', 'ITE time period', 'Method', 'Rate or equation', 'Notes', 'R²', 'Studies', 'Entering', 'Trips', 'In', 'Out'], text: 8, rows });
 }
 
 /** Synchro's name of a study movement in one network. */

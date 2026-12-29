@@ -1,8 +1,9 @@
 import type { Development } from '../volumes/developments.ts';
 import { reduceTrips, type ReducedTrips } from '../volumes/trips.ts';
+import type { GeneratedTrips } from '../volumes/tripGeneration.ts';
 import { number, percent, unread, yearOf } from './future.ts';
 import type { Results } from './results.ts';
-import type { DevelopmentEntry, LandUseEntry, Period, TripEntry } from './study.ts';
+import type { DevelopmentEntry, IteTrips, LandUseEntry, Period, TripEntry } from './study.ts';
 
 export const NO_TRIPS: TripEntry = { in: '', out: '', passBy: '', captureIn: '', captureOut: '' };
 
@@ -139,4 +140,10 @@ export function readDevelopment(entry: DevelopmentEntry, results: Results): Deve
     hasPassBy: read.some((u) => Object.values(u.reduced).some((r) => r !== null && r.passByCars > 0)),
     development: errors.length > 0 ? null : { id: name, phases: read.map((u) => u.phase!) },
   };
+}
+
+/** What a land use keeps of the trips that the ITE file gave for one period. */
+export function iteTrips({ trips, method, entering, dataSet, flags }: Extract<GeneratedTrips, { found: true }>): IteTrips {
+  const { period, averageRate, curve, studies } = dataSet;
+  return { period, method, averageRate, ...(curve ? { curve } : {}), studies, entering, in: trips.in, out: trips.out, flags };
 }

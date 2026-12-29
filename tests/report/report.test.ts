@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { calculationReport, type PageSetup } from '../../src/report/report.ts';
 import type { Study } from '../../src/study/study.ts';
+import { iteTrips } from '../../src/study/trips.ts';
+import { generateTrips } from '../../src/volumes/tripGeneration.ts';
 import { landUse, run, site, year } from '../study/build.ts';
 
 const page: PageSetup = { paper: 'Letter', orientation: 'landscape', date: 'January 15, 2030' };
@@ -72,5 +74,32 @@ describe('the calculation report', () => {
   it('can be made before anything is entered', () => {
     const { html } = report({ networks: [], existingNetwork: null, countFiles: [], developments: [], futureYears: [] });
     expect(html).toContain('Draft');
+  });
+
+  it('shows the rate or equation behind trips from the ITE file', () => {
+    // Made-up data sets.
+    const set = { code: 990, landUse: 'Made-up depot', setting: 'Rural', subcategory: 'All Sites', unit: 'Acres', studies: 12, sizes: { from: 10, to: 90 }, entering: 0.25, averageRate: 2 };
+    const table = { problems: [], dataSets: [
+      { ...set, periodCode: 'LINE', period: 'Morning', curve: { form: 'linear' as const, a: 3, b: -20, r2: 0.9 } },
+      { ...set, periodCode: 'LOG', period: 'Evening', curve: { form: 'log' as const, a: 1, b: 0.5, r2: 0.8 } },
+      { ...set, periodCode: 'WEAK', period: 'Noon', curve: { form: 'linear' as const, a: 3, b: 5, r2: 0.4 } },
+    ] };
+    const row = (periodCode: string, size: number, typedIn?: string) => {
+      const made = generateTrips(table, { ...set, periodCode }, size, { lowestR2: 0.75 });
+      if (!made.found) throw new Error(made.reason);
+      const from = iteTrips(made);
+      const use = landUse({
+        code: '990', size: String(size), unit: 'Acres', trips: { am: { in: typedIn ?? String(from.in), out: String(from.out), passBy: '0', captureIn: '', captureOut: '' } },
+        ite: { code: '990', size: String(size), unit: 'Acres', setting: 'Rural', subcategory: 'All Sites', periods: { am: from } },
+      });
+      return tables(report({ developments: [site({ landUses: [use] })] }).html, 'Site (Build only)')[1]![1]!;
+    };
+    const start = ['Shops', '990 40 Acres', 'Rural, All Sites', 'AM'];
+    expect(row('LINE', 40)).toEqual([...start, 'Morning', 'fitted curve', 'T = 3 × 40 − 20', '–', '0.9', '12', '25%', '100', '25', '75']);
+    expect(row('LOG', 40)).toEqual([...start, 'Evening', 'fitted curve', 'ln(T) = 1 × ln(40) + 0.5', '–', '0.8', '12', '25%', '66', '17', '49']);
+    expect(row('WEAK', 40)).toEqual([...start, 'Noon', 'average rate', 'T = 2 × 40', '–', '0.4', '12', '25%', '80', '20', '60']);
+    expect(row('LINE', 100)[7]).toBe('The size is outside the sites studied, 10 to 90');
+    expect(row('LINE', 40, '30')[7]).toBe('Trips changed by hand after this');
+    expect(report().html).not.toContain('Rate or equation');
   });
 });

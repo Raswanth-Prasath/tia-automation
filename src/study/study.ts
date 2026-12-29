@@ -70,6 +70,22 @@ export interface TripEntry {
   captureOut: string;
 }
 
+/** How the ITE file gave the trips of one period. */
+export interface IteTrips {
+  /** ITE's name for the time period. */
+  period: string;
+  method: 'fitted curve' | 'average rate';
+  averageRate: number;
+  /** Kept with the average rate too, to show why the curve was not used. */
+  curve?: { form: 'linear' | 'log'; a: number; b: number; r2: number };
+  studies: number;
+  /** Share of the trips that enter. */
+  entering: number;
+  in: number;
+  out: number;
+  flags: string[];
+}
+
 export interface LandUseEntry {
   id: string;
   name: string;
@@ -89,7 +105,12 @@ export interface LandUseEntry {
   /** By period id. */
   trips: Record<string, TripEntry>;
   /** What the trips were worked out from, when they came from the ITE file. */
-  ite: { code: string; size: string; unit: string } | null;
+  ite: {
+    code: string; size: string; unit: string;
+    setting?: string; subcategory?: string;
+    /** By period id. Kept so the calculation report can show each calculation without the ITE file. */
+    periods?: Record<string, IteTrips>;
+  } | null;
   /** The years as they were when the engineer accepted that it opens outside them. */
   outsideConfirmed?: string;
 }
