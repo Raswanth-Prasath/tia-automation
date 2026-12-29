@@ -4,7 +4,7 @@ import { byMovement, movementName, nodeName, type Results } from '../study/resul
 import type { Issue, Plan, ScenarioResult } from '../study/scenarios.ts';
 import type { Volumes as VolumeTable } from '../volumes/volumes.ts';
 import { type MapView, NetworkMap, type Point } from './NetworkMap.tsx';
-import { Segments } from './parts.tsx';
+import { Issues, Segments } from './parts.tsx';
 import { Picker } from './Trips.tsx';
 
 /** How each period is written on the map. */
@@ -133,7 +133,7 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
           </div>
           <span>Label format<br /><strong>{shown.map((p) => marked(p.id, p.name)).join(' ') || 'No period selected'}</strong></span>
           <Key text="Volume, vph"><path d={ARROWS.through} transform="translate(12 12)" {...ARROW} /></Key>
-          <Key text="Intersection number"><circle cx="12" cy="12" r="10" fill="#fff" stroke="#1f2937" strokeWidth="1.5" /><text x="12" y="16" textAnchor="middle" fontSize="11" fontWeight="600">1</text></Key>
+          <Key text="Intersection number"><circle cx="12" cy="12" r="10" fill="var(--page)" stroke="var(--ink)" strokeWidth="1.5" /><text x="12" y="16" textAnchor="middle" fontSize="var(--text-note)" fontWeight="600">1</text></Key>
           <Key text="Signal"><Signal x={12} y={12} /></Key>
           <Key text="Stop sign"><Stop x={12} y={12} /></Key>
           <span className="muted">Zoom in to see the volumes of intersections that are close together. The selected one always shows.</span>
@@ -143,29 +143,19 @@ export function Volumes({ results, plan, scenarios, go }: { results: Results; pl
   );
 }
 
-export function Issues({ issues, go }: { issues: Issue[]; go: (issue: Issue) => void }) {
-  const list = [...new Map(issues.map((i) => [i.text, i])).values()];
-  return (
-    <ul className="problems">
-      {list.slice(0, 30).map((i) => <li key={i.text}><span className="grow">{i.text}</span><button type="button" className="link" onClick={() => go(i)}>Go to</button></li>)}
-      {list.length > 30 && <li>{list.length - 30} more</li>}
-    </ul>
-  );
-}
-
 const Key = ({ text, children }: { text: string; children: React.ReactNode }) => (
   <span className="key"><svg width="24" height="28" viewBox="0 -2 24 28" aria-hidden="true">{children}</svg>{text}</span>
 );
 const Signal = ({ x, y }: Point) => (
   <g transform={`translate(${x} ${y})`}>
-    <rect x="-5" y="-13" width="10" height="26" rx="2" fill="#1f2937" />
-    <circle cy="-8" r="3" fill="#ef4444" /><circle r="3" fill="#fbbf24" /><circle cy="8" r="3" fill="#22c55e" />
+    <rect x="-5" y="-13" width="10" height="26" rx="2" fill="var(--ink)" />
+    <circle cy="-8" r="3" fill="var(--signal-red)" /><circle r="3" fill="var(--signal-yellow)" /><circle cy="8" r="3" fill="var(--signal-green)" />
   </g>
 );
 const Stop = ({ x, y }: Point) => (
   <g transform={`translate(${x} ${y})`}>
-    <path d="M-4 -9.5H4L9.5 -4V4L4 9.5H-4L-9.5 4V-4Z" fill="#c1121f" />
-    <text y="2.5" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#fff">STOP</text>
+    <path d="M-4 -9.5H4L9.5 -4V4L4 9.5H-4L-9.5 4V-4Z" fill="var(--stop-sign)" />
+    <text y="2.5" textAnchor="middle" fontSize="var(--text-stop-sign)" fontWeight="700" fill="var(--page)">STOP</text>
   </g>
 );
 
@@ -176,7 +166,7 @@ const ARROWS: Record<Turn, string> = {
   right: 'M-7 -5H3V6M-1 2L3 7L7 2',
   uturn: 'M-6 5H5V-4H-6M-2 -8L-6 -4L-2 0',
 };
-const ARROW = { fill: 'none', stroke: '#1d5fbf', strokeWidth: 1.8 } as const;
+const ARROW = { fill: 'none', stroke: 'var(--blue)', strokeWidth: 1.8 } as const;
 const SIDES = ['W', 'N', 'E', 'S'] as const;
 type Side = (typeof SIDES)[number];
 const SIDE_AT: Record<Side, Point> = { W: { x: -1, y: 0 }, N: { x: 0, y: -1 }, E: { x: 1, y: 0 }, S: { x: 0, y: 1 } };
@@ -235,8 +225,8 @@ function MapVolumes({ map, area, scenarios, listOf, shown, node, movement, pick 
           <g key={m.id} transform={`translate(${x} ${y})`} className="pick" onClick={() => pick(id, m.id)}>
             <title>{`${m.name} at ${id}`}</title>
             <g transform={turned}>
-              {id === node && m.id === movement && <rect x={toLeft ? -width : -4} y="-10" width={width + 4} height="20" fill="#dfe9f8" />}
-              <text x={toLeft ? -22 : 22} y="4.5" textAnchor={toLeft ? 'end' : 'start'} fontSize="13" className="halo">{text}</text>
+              {id === node && m.id === movement && <rect x={toLeft ? -width : -4} y="-10" width={width + 4} height="20" fill="var(--ready-back)" />}
+              <text x={toLeft ? -22 : 22} y="4.5" textAnchor={toLeft ? 'end' : 'start'} fontSize="var(--text-note)" className="halo">{text}</text>
             </g>
             <path d={ARROWS[m.turn]} {...ARROW} transform={`translate(${{ W: '-9 0', E: '9 0', S: '0 9', N: '0 -9' }[side]}) rotate(${ANGLE[direction]})`} />
           </g>
@@ -254,9 +244,9 @@ function MapVolumes({ map, area, scenarios, listOf, shown, node, movement, pick 
         const flat = Math.abs(Math.atan2(q.y - p.y, q.x - p.x)) > Math.PI / 2 ? 180 : 0;
         return (
           <g key={`${r.a} ${r.b}`}>
-            <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#c2c8d0" strokeWidth="18" strokeLinecap="round" />
+            <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="var(--road)" strokeWidth="18" strokeLinecap="round" />
             {r.name && length > 2 * width + 8 * r.name.length && (
-              <text transform={`translate(${(p.x + q.x) / 2} ${(p.y + q.y) / 2}) rotate(${(Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + flat})`} y="4.5" textAnchor="middle" fontSize="13" fontWeight="600">{r.name}</text>
+              <text transform={`translate(${(p.x + q.x) / 2} ${(p.y + q.y) / 2}) rotate(${(Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + flat})`} y="4.5" textAnchor="middle" fontSize="var(--text-note)" fontWeight="600">{r.name}</text>
             )}
           </g>
         );
@@ -271,8 +261,8 @@ function MapVolumes({ map, area, scenarios, listOf, shown, node, movement, pick 
             {!small && room > 60 && (type === '0' ? <Signal x={p.x + 13} y={p.y + 24} /> : type === '3' ? <Stop x={p.x + 20} y={p.y + 20} /> : null)}
             <g className="pick" onClick={() => pick(i.id, '')}>
               <title>{`${i.id} ${nodeName(network, Number(i.id))}`}</title>
-              <circle cx={p.x} cy={p.y} r={small ? 6 : 14} fill={on ? '#dfe9f8' : '#fff'} stroke="#1f2937" strokeWidth="1.5" />
-              {!small && <text x={p.x} y={p.y + 4.5} textAnchor="middle" fontSize="12" fontWeight="600">{i.id}</text>}
+              <circle cx={p.x} cy={p.y} r={small ? 6 : 14} fill={on ? 'var(--ready-back)' : 'var(--page)'} stroke="var(--ink)" strokeWidth="1.5" />
+              {!small && <text x={p.x} y={p.y + 4.5} textAnchor="middle" fontSize="var(--text-note)" fontWeight="600">{i.id}</text>}
             </g>
           </g>
         );

@@ -248,13 +248,13 @@ function RouteMap({ network, routes, kind, name, add }: {
       <NetworkMap network={network} label="Routes">
         {(view) => (
           <>
-            {view.roads.map((r) => { const l = line(view, r.a, r.b, 0); return l && <line key={`${r.a} ${r.b}`} {...l} stroke="#c2c8d0" strokeWidth="12" strokeLinecap="round" />; })}
+            {view.roads.map((r) => { const l = line(view, r.a, r.b, 0); return l && <line key={`${r.a} ${r.b}`} {...l} stroke="var(--road)" strokeWidth="12" strokeLinecap="round" />; })}
             {[...flow].map(([key, percent]) => {
               const [a, b] = key.split('>').map(Number) as [number, number];
               const l = line(view, a, b, flow.has(`${b}>${a}`) ? 4 : 0);
-              return l && <line key={key} {...l} stroke="#1d5fbf" strokeWidth={2 + percent / 12} opacity="0.75"><title>{`${a} to ${b}: ${show(percent)}`}</title></line>;
+              return l && <line key={key} {...l} stroke="var(--blue)" strokeWidth={2 + percent / 12} opacity="0.75"><title>{`${a} to ${b}: ${show(percent)}`}</title></line>;
             })}
-            {path && path.nodes.slice(1).map((n, i) => { const l = line(view, path.nodes[i]!, n, 4); return l && <line key={i} {...l} stroke="#c2410c" strokeWidth="5" strokeLinecap="round" />; })}
+            {path && path.nodes.slice(1).map((n, i) => { const l = line(view, path.nodes[i]!, n, 4); return l && <line key={i} {...l} stroke="var(--picked)" strokeWidth="5" strokeLinecap="round" />; })}
             {network.nodes.map(({ id }) => {
               const p = view.at(id);
               if (!p) return null;
@@ -266,10 +266,10 @@ function RouteMap({ network, routes, kind, name, add }: {
                   aria-label={isEnd ? name(id) : `Node ${id}`} onClick={() => pick(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(id); } }}>
                   <title>{isEnd ? name(id) : `Node ${id}`}</title>
                   {isEnd
-                    ? <rect x="-7" y="-7" width="14" height="14" rx="2" fill={on ? '#c2410c' : percent ? '#1d5fbf' : '#fff'} stroke="#1d5fbf" strokeWidth="2" />
-                    : <circle r={small ? 7 : 13} fill={on ? '#c2410c' : '#fff'} stroke="#1f2937" strokeWidth="1.5" />}
-                  {!isEnd && !small && <text textAnchor="middle" y="4.5" fontSize="12" fontWeight="600" fill={on ? '#fff' : 'currentColor'}>{id}</text>}
-                  {text && <text x={/west$/.test(name(id)) ? -12 : 12} textAnchor={/west$/.test(name(id)) ? 'end' : 'start'} y="4.5" fontSize="13" className="halo">{text}</text>}
+                    ? <rect x="-7" y="-7" width="14" height="14" rx="2" fill={on ? 'var(--picked)' : percent ? 'var(--blue)' : 'var(--page)'} stroke="var(--blue)" strokeWidth="2" />
+                    : <circle r={small ? 7 : 13} fill={on ? 'var(--picked)' : 'var(--page)'} stroke="var(--ink)" strokeWidth="1.5" />}
+                  {!isEnd && !small && <text textAnchor="middle" y="4.5" fontSize="var(--text-note)" fontWeight="600" fill={on ? 'var(--page)' : 'currentColor'}>{id}</text>}
+                  {text && <text x={/west$/.test(name(id)) ? -12 : 12} textAnchor={/west$/.test(name(id)) ? 'end' : 'start'} y="4.5" fontSize="var(--text-note)" className="halo">{text}</text>}
                 </g>
               );
             })}

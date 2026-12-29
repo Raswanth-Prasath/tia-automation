@@ -8,6 +8,7 @@ Prepares traffic impact study volumes for every scenario and peak hour, sends th
 - Real studies stay in `reference_studies/`, which Git ignores. Never use `git add -f` on a data file. Test data in `tests/fixtures/` must be made up, not a renamed or trimmed real study.
 - Get the calculations right before building screens. A calculation is done when it matches finished studies on at least two different networks. If a check looks wrong, stop and show why instead of changing the expected answer.
 - Flag missing or unreadable values. Never guess them or fill them with a silent default.
+- Screens follow `DESIGN.md`. Sizes and colors come from `src/app/tokens.css`, never typed into a screen.
 - Synchro calculates every reported LOS, delay and queue. This tool only reads them.
 
 ## Movement order

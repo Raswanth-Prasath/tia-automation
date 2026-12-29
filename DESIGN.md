@@ -1,0 +1,51 @@
+# Design rules
+
+How every screen looks. The values are in `src/app/tokens.css`, once. The measurements follow Microsoft Fluent 2, which suits people who work in Excel. No component library is installed.
+
+To change a look everywhere, change its value in `tokens.css`. A new value needs a reason that no existing one covers. `tests/app/tokens.test.ts` fails when a screen uses a size or color of its own.
+
+## Sizes
+
+| Rule | Value | Where |
+|---|---|---|
+| Corners | 4 px | Buttons, boxes, lists, cards, notices, labels |
+| | 0 | Table cells and step navigation |
+| | Fully round | Count badges only |
+| Spacing | 4, 8, 12, 16, 24 px | All padding, gaps and margins |
+| Text | 12 px | Notes and map labels |
+| | 14 px | Everything else, tables included |
+| | 16 px | Section headings |
+| | 20 px | Screen title |
+| Heights | 32 px | Buttons, boxes and lists |
+| | 28 px | Table rows. A row that holds buttons, boxes or labels is taller |
+| Lines | 1 px | Borders. 2 px marks the selected cell and keyboard focus |
+
+Widths are free, because they depend on the content.
+
+## Colors
+
+One job each. Don't use a color for a second meaning.
+
+| Job | Name |
+|---|---|
+| Text, secondary text | `--ink`, `--muted` |
+| Box borders, table lines | `--box-line`, `--table-line` |
+| Page, gray areas | `--page`, `--gray` |
+| Main button, links, selected cell | `--blue` |
+| Ready, peak hour | `--ready` on `--ready-back` |
+| Missing value | `--missing` on `--missing-back` |
+| Notice | `--ink` on `--notice-back`, with `--notice-edge` |
+| Map roads, picked route | `--road`, `--picked` |
+| Signal and stop sign symbols | Their real colors |
+
+Never show a state by color alone. Say it in words too.
+
+## Wording
+
+- Short labels, as in Synchro and Excel: `Peak hour`, `Growth rate`.
+- No coaching sentences and no questions.
+- An error says what is wrong and where.
+
+## Parts
+
+Use the shared parts in `src/app/parts.tsx` and the classes in `styles.css` before writing a new one. A part that a second screen needs moves to `parts.tsx`.

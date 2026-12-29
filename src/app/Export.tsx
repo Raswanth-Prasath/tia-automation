@@ -3,9 +3,8 @@ import { useState } from 'react';
 import { type ExportFile, type Issue, scenarioKey } from '../study/scenarios.ts';
 import { movementName, type Results } from '../study/results.ts';
 import type { Study } from '../study/study.ts';
-import { download } from './parts.tsx';
+import { download, Issues } from './parts.tsx';
 import type { Edit } from './useStudy.ts';
-import { Issues } from './Volumes.tsx';
 
 export function Export({ study, results, files, edit, go }: { study: Study; results: Results; files: ExportFile[]; edit: Edit; go: (issue: Issue, period: string) => void }) {
   const [picked, setPicked] = useState('');

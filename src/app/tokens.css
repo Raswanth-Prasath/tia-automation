@@ -1,0 +1,52 @@
+/* Every size and color the screens may use. DESIGN.md says where each one goes. */
+:root {
+  /* Corners */
+  --corner: 4px;
+  --corner-round: 999px;
+
+  /* Padding, gaps and margins */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+
+  /* Text */
+  --text-note: 12px;
+  --text-body: 14px;
+  --text-heading: 16px;
+  --text-title: 20px;
+
+  /* Heights */
+  --height-control: 32px;
+  --height-row: 28px;
+  --height-check: 16px;
+
+  /* Lines */
+  --line: 1px;
+  --line-selected: 2px;
+
+  /* Colors, one job each */
+  --ink: #1f2937;
+  --muted: #4b5563;
+  --box-line: #6b7280;
+  --table-line: #d5d9de;
+  --page: #ffffff;
+  --gray: #eceff2;
+  --blue: #1d5fbf;
+  --ready: #174c99;
+  --ready-back: #dfe9f8;
+  --missing: #5c3800;
+  --missing-back: #ffe3a3;
+  --notice-back: #fff4d9;
+  --notice-edge: #f5b82e;
+
+  /* Map */
+  --road: #c2c8d0;
+  --picked: #c2410c;
+  --signal-red: #ef4444;
+  --signal-yellow: #fbbf24;
+  --signal-green: #22c55e;
+  --stop-sign: #c1121f;
+  --text-stop-sign: 6.5px;
+}
