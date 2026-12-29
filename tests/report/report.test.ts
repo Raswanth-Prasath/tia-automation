@@ -85,7 +85,7 @@ describe('the calculation report', () => {
       { ...set, periodCode: 'WEAK', period: 'Noon', curve: { form: 'linear' as const, a: 3, b: 5, r2: 0.4 } },
     ] };
     const row = (periodCode: string, size: number, typedIn?: string) => {
-      const made = generateTrips(table, { ...set, periodCode }, size, { lowestR2: 0.75 });
+      const made = generateTrips(table, { ...set, periodCode }, size, { lowestR2: 0.75, enoughStudies: 20 });
       if (!made.found) throw new Error(made.reason);
       const from = iteTrips(made);
       const use = landUse({

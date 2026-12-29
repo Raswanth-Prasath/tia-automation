@@ -218,7 +218,7 @@ describe('automatic shares', () => {
       ],
     };
     const { in: _in, out: _out, ...shares } = typed(0, 0, { internal: 'automatic' }) as TripShares & { in: number; out: number };
-    const generate = { setting: 'Rural', subcategory: 'All Sites', periodCode: 'TASIDE', lowestR2: 0.75 };
+    const generate = { setting: 'Rural', subcategory: 'All Sites', periodCode: 'TASIDE', lowestR2: 0.75, enoughStudies: 20 };
     const generated = { ...shop({ ...shares, generate }), size: { amount: 52, unit: '1000 Sq. Ft. GLA' } };
     // 208 trips, so 104 in. A quarter of those, 26, come from the flats.
     const d = volumes(site([phase(2028, [generated, flats])]), 2028, { ...automatic, trips }).D!;
