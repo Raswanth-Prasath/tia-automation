@@ -10,6 +10,20 @@ import type { Edit } from './useStudy.ts';
 
 const RECORD: Record<MergeRecord, string> = { Volume: 'Volume', PHF: 'PHF', HeavyVehicles: 'HV %', Peds: 'Peds' };
 
+/** What stays as it is in Synchro: the nodes where every movement does, then single movements. */
+function keptOf({ file, result }: ExportFile, outcome: Outcome): string[] {
+  const movements = outcome.results.networks.get(result.networkId)?.movements ?? [];
+  const isWhole = (k: (typeof file.kept)[number]) => k.movements.length === movements.filter((m) => m.node === k.node).length;
+  return (Object.keys(RECORD) as MergeRecord[]).flatMap((record) => {
+    const here = file.kept.filter((k) => k.record === record);
+    const whole = here.filter(isWhole).map((k) => k.node);
+    return [
+      ...(whole.length > 0 ? [`${RECORD[record]} at ${whole.join(', ')}`] : []),
+      ...here.filter((k) => !isWhole(k)).map((k) => `${RECORD[record]} at ${k.node}: ${k.movements.join(', ')}`),
+    ];
+  });
+}
+
 /** A volume to look up in Synchro after the merge: the largest one of the first counted intersection. */
 function checkOf({ result }: ExportFile, outcome: Outcome): { name: string; node: string; volume: number } | null {
   const area = outcome.plan.area.networks.get(result.networkId);
@@ -103,7 +117,7 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
           )}
           {on.file.kept.length > 0 && (
             <><h3>Not changed in Synchro</h3>
-              <ul className="list">{on.file.kept.map((k) => <li key={`${k.node} ${k.record}`}>{RECORD[k.record]} at {k.node}: {k.movements.join(', ')}</li>)}</ul></>
+              <ul className="list">{keptOf(on, outcome).map((k) => <li key={k}>{k}</li>)}</ul></>
           )}
           {on.file.nodesLeftOut.length > 0 && <><h3>Not in this file</h3><span>{on.file.nodesLeftOut.map((n) => `${n} ${nodeName(results.network, n)}`).join(', ')}: no count. Synchro keeps its volumes.</span></>}
         </div></aside>

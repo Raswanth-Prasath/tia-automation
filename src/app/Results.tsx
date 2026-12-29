@@ -19,11 +19,12 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
   const [cell, setCell] = useState<{ node: number; key: string } | null>(null);
   const years = [...new Set(scenarios.map((s) => s.scenario.year))];
   const read = new Set(reports.nodes.flatMap((n) => n.scenarios.map((s) => s.scenario)));
-  const shownYear = year !== null && years.includes(year) ? year : scenarios.find((s) => s.scenario.kind === 'build' && read.has(s.key))?.scenario.year ?? years.at(-1);
+  const shownYear = year !== null && years.includes(year) ? year : scenarios.find((s) => s.scenario.kind !== 'existing' && read.has(s.key))?.scenario.year ?? years.at(-1);
   const here = scenarios.filter((s) => s.scenario.year === shownYear);
-  const kinds = [...new Map(here.map((s) => [s.scenario.name, s.scenario])).values()];
   // Period by period, with the scenarios of the year side by side.
   const columns = results.periods.flatMap((p) => here.filter((s) => s.period.id === p.id));
+  // The reports table has every scenario. The results only have those with a report, so nothing is hidden behind empty columns.
+  const shown = columns.filter((c) => read.has(c.key));
   const short = (s: ScenarioResult) => ({ existing: 'Existing', 'no build': 'No Build', build: 'Build', improved: 'Improved' })[s.scenario.kind];
   const nameOf = (node: number) => nameOfNode(results, scenarios, node);
 
@@ -60,14 +61,14 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
       ? [{ key: `${l.key} ${c.key}`, what: `${nameOf(l.node)}, ${l.name}`, why: `${c.period.name} ${short(c)}: queue ${Math.round(l.queues[c.key]!)} ft, storage ${l.storage} ft` }] : []))),
   ];
 
-  const head = (first: ReactNode) => (
+  const head = (first: ReactNode, list: ScenarioResult[]) => (
     <thead>
-      <tr>{first}{results.periods.map((p) => <th key={p.id} colSpan={kinds.length} scope="colgroup" className="center">{p.name}</th>)}</tr>
-      <tr>{columns.map((c) => <th key={c.key} className="num">{short(c)}</th>)}</tr>
+      <tr>{first}{results.periods.filter((p) => list.some((c) => c.period === p)).map((p) => <th key={p.id} colSpan={list.filter((c) => c.period === p).length} scope="colgroup" className="center">{p.name}</th>)}</tr>
+      <tr>{list.map((c) => <th key={c.key} className="num">{short(c)}</th>)}</tr>
     </thead>
   );
-  const table = (first: number, body: ReactNode) => (
-    <div className="scroll"><table className="fixed" style={{ minWidth: first + 78 * columns.length }}>{body}</table></div>
+  const table = (first: number, list: ScenarioResult[], body: ReactNode) => (
+    <div className="scroll"><table className="fixed" style={{ minWidth: first + 78 * list.length }}>{body}</table></div>
   );
   const picked = cell && nodes.find((n) => n.node === cell.node);
   const pickedColumn = columns.find((c) => c.key === cell?.key);
@@ -117,10 +118,10 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
                   {reports.problems.length > 50 && <li>{reports.problems.length - 50} more</li>}
                 </ul>
               )}
-              {study.reports.length > 0 && table(232, (
+              {study.reports.length > 0 && table(232, columns, (
                 <>
                   <colgroup><col style={{ width: 232 }} />{columns.map((c) => <col key={c.key} />)}</colgroup>
-                  {head(<th rowSpan={2}>Report</th>)}
+                  {head(<th rowSpan={2}>Report</th>, columns)}
                   <tbody>
                     {KINDS.filter(([kind]) => kind !== 'hcm awsc' || columns.some((c) => (reports.status.get(c.key)?.[kind]?.read ?? 0) > 0)).map(([kind, name]) => (
                       <tr key={kind}>
@@ -154,19 +155,19 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
                   <strong>{pickedResult ? `${nameOf(picked.node)}, ${pickedColumn.period.name} ${short(pickedColumn)}` : 'No result selected'}</strong>
                   <span role="status">{pickedResult && `${source(picked, pickedResult)}, ${pickedColumn.scenario.name}. ${pickedResult.approaches.map((a) => `${a.name} ${a.los ?? '–'} (${a.delay ?? '–'})`).join(', ')}${picked.why ? `. ${picked.why}` : ''}`}</span>
                 </div>
-                {table(232, (
+                {table(232, shown, (
                   <>
-                    <colgroup><col style={{ width: 232 }} />{columns.map((c) => <col key={c.key} />)}</colgroup>
-                    {head(<th rowSpan={2}>Intersection</th>)}
+                    <colgroup><col style={{ width: 232 }} />{shown.map((c) => <col key={c.key} />)}</colgroup>
+                    {head(<th rowSpan={2}>Intersection</th>, shown)}
                     <tbody>
                       {nodes.map((n) => {
-                        const all = columns.flatMap((c) => at(n, c) ?? []);
+                        const all = shown.flatMap((c) => at(n, c) ?? []);
                         const control = [...new Set(all.map((r) => CONTROL[r.control]))].join(', ');
                         const approaches = [...new Set(all.map((r) => headline(r).approach).filter((a) => a !== null))];
                         return (
                           <tr key={n.node}>
                             <th scope="row" className="two">{n.node} {nameOf(n.node)}<br /><small>{control}{approaches.length === 1 ? `, ${approaches[0]} approach` : approaches.length > 1 ? ', worst approach' : ''}. {n.method === 'synchro' ? 'Synchro' : 'HCM 7th'}</small></th>
-                            {columns.map((c) => {
+                            {shown.map((c) => {
                               const r = at(n, c);
                               const h = r && headline(r);
                               const bad = h && over(h.los);
@@ -188,16 +189,16 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
 
             {lanes.length > 0 && (
               <Section title="95% queue, ft">
-                {table(312, (
+                {table(312, shown, (
                   <>
-                    <colgroup><col style={{ width: 232 }} /><col style={{ width: 80 }} />{columns.map((c) => <col key={c.key} />)}</colgroup>
-                    {head(<><th rowSpan={2}>Turn lane</th><th rowSpan={2} className="num">Storage</th></>)}
+                    <colgroup><col style={{ width: 232 }} /><col style={{ width: 80 }} />{shown.map((c) => <col key={c.key} />)}</colgroup>
+                    {head(<><th rowSpan={2}>Turn lane</th><th rowSpan={2} className="num">Storage</th></>, shown)}
                     <tbody>
                       {lanes.map((l) => (
                         <tr key={l.key}>
                           <th scope="row" className="clip"><span className="movement">{l.name}</span><span className="muted">{l.node} {nameOf(l.node)}</span></th>
                           <td className={l.storage === null ? 'num bad' : 'num'}>{l.storage ?? 'Missing'}</td>
-                          {columns.map((c) => {
+                          {shown.map((c) => {
                             const q = l.queues[c.key];
                             const bad = long(q, l.storage);
                             return <td key={c.key} className={bad ? 'num bad' : 'num'}><span className={bad ? 'strong' : ''}>{q === null || q === undefined ? '–' : Math.round(q)}</span></td>;

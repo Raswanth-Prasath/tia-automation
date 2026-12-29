@@ -56,7 +56,7 @@ export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
   const [movement, setMovement] = useState('');
   const [focus, setFocus] = useState<number>();
   const [off, setOff] = useState<string[]>([]);
-  const height = useMapHeight(view === 'map' ? 260 : 540, 260, view === 'map' ? 900 : 440);
+  const height = useMapHeight(view === 'map' ? 260 : 500, 280, view === 'map' ? 900 : 440);
   const names = [...new Set(scenarios.map((s) => s.scenario.name))];
   const picked = names.includes(name) ? name : names.at(-1);
   const here = scenarios.filter((s) => s.scenario.name === picked);

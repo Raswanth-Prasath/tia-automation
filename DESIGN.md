@@ -32,7 +32,7 @@ Every screen uses the same grid, so moving between steps shifts nothing.
 - The title row is 32 px high, with the button for the next step at its right end. 16 px below it, or 8 px where a map or table follows.
 - 24 px above a section, 8 px between its heading and its content.
 - Tables have a full frame. Periods and movements get columns of equal width.
-- Zoom buttons sit above the map at its right end. The map is above and the table below.
+- Zoom buttons sit above the map at its right end. The map is above and the table below. The map gets lower in a short window, so the table stays in view.
 - A sidebar item always opens its own screen, and the title names it. It never scrolls the same page.
 - Each value is typed on one screen only. Other screens show it with a link to that screen.
 
@@ -50,6 +50,7 @@ One job each. Don't use a color for a second meaning.
 | Missing value | `--missing` on `--missing-back` |
 | Notice | `--ink` on `--notice-back`, with `--notice-edge` |
 | Map roads, picked route | `--road`, `--picked` |
+| Pavement and median, Lanes view only | `--pavement`, `--median` |
 | Signal and stop sign symbols | Their real colors |
 
 Never show a state by color alone. Say it in words too.
