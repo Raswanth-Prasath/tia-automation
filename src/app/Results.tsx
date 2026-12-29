@@ -194,7 +194,7 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
                 {table(312, shown, (
                   <>
                     <colgroup><col style={{ width: 232 }} /><col style={{ width: 80 }} />{shown.map((c) => <col key={c.key} />)}</colgroup>
-                    {head(<><th rowSpan={2}>Turn lane</th><th rowSpan={2} className="num">Storage</th></>, shown)}
+                    {head(<><th rowSpan={2}>Lane</th><th rowSpan={2} className="num">Storage</th></>, shown)}
                     <tbody>
                       {lanes.map((l) => {
                         // One length, or each of them where the scenarios differ.

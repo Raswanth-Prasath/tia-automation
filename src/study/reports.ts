@@ -9,12 +9,12 @@ import type { ReportFile, Study } from './study.ts';
 /** One report type for one scenario and period. Null when no intersection there needs it. */
 export type ReportStatus = { read: number; needed: number } | null;
 
-/** A turn lane with a limited length. */
+/** A turn lane with a limited length, or any lane at a stop. */
 export interface TurnLane {
   key: string;
   node: number;
   name: string;
-  /** By scenario key, from the report, or from the network file where the report has none. Null when neither has one. */
+  /** Of a lane with a limited length, by scenario key: from the report, or from the network file where the report has none. Null when neither has one. */
   storage: Record<string, number | null>;
   /** 95% queue by scenario key. */
   queues: Record<string, number | null>;
@@ -140,7 +140,7 @@ function compare(pages: ReportPage[], file: ExportFile | undefined): { node: num
   return [...found.values()];
 }
 
-/** Every turn lane with a limited length, with its queues. */
+/** Every turn lane with a limited length, and every lane with a queue at stops, because traffic waits in them. */
 function turnLanes(study: Study, results: Results, scenarios: ScenarioResult[], nodes: IntersectionReport[], notes: ReportProblem[]): TurnLane[] {
   const lanes = new Map<string, TurnLane>();
   for (const { node, scenarios: list } of nodes) {
@@ -159,12 +159,13 @@ function turnLanes(study: Study, results: Results, scenarios: ScenarioResult[], 
       }
       for (const m of result.movements) {
         // Where movements share a lane, the queue is listed once.
-        if ((!bays.has(m.name) && !m.storage) || (m.queueOf !== null && m.queueOf !== m.name)) continue;
+        const bay = bays.has(m.name) || !!m.storage;
+        if ((!bay && (result.control === 'signal' || m.queue95 === null)) || (m.queueOf !== null && m.queueOf !== m.name)) continue;
         const key = `${node} ${m.name}`;
         const lane = lanes.get(key) ?? { key, node, name: m.name, storage: {}, queues: {} };
         const drawn = bays.get(m.name) ?? null;
         // The report was printed last, so a bay lengthened in Synchro since then has its new length there.
-        lane.storage[result.scenario] = m.storage || drawn;
+        if (bay) lane.storage[result.scenario] = m.storage || drawn;
         if (s && m.storage && drawn !== null && m.storage !== drawn) {
           notes.push({ text: `${m.name} storage is ${m.storage} ft in the report and ${drawn} ft in the network file. The report is used`, where: `${s.scenario.name}, ${s.period.name}, intersection ${node}` });
         }

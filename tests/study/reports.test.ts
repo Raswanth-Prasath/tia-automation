@@ -93,6 +93,17 @@ describe('results from Synchro', () => {
     expect(notes).toContainEqual({ text: 'EBL storage is 200 ft in the report and 150 ft in the network file. The report is used', where: '2040 Build, AM, intersection 1' });
   });
 
+  it('list the queue of every lane at a stop, also without a storage length', () => {
+    const { lanes, nodes } = read(reports());
+    const stop = nodes[2]!;
+    const side = lanes.filter((l) => l.node === stop.node && l.name.startsWith('NB'));
+    expect(side.length).toBeGreaterThan(0);
+    for (const lane of side) {
+      expect(lane).toMatchObject({ storage: {} });
+      for (const s of stop.scenarios) expect(lane.queues[s.scenario]).toBe(s.movements.find((m) => m.name === lane.name)!.queue95);
+    }
+  });
+
   it('take the worst approach of a two-way stop', () => {
     const { nodes } = read(reports());
     const stop = nodes[2]!.scenarios[0]!;

@@ -42,6 +42,18 @@ function correct(study: Study, original: unknown, key: string, change: Partial<C
   return { ...study, corrections: same ? others : { ...others, [key]: next } };
 }
 
+const done = (s: Slot) => s.checked && s.errors.length === 0;
+
+/** Every count in the order of the overview: by intersection, then by peak hour. */
+const inOrder = ({ nodes, periods, slots }: Results): Slot[] => nodes.flatMap((n) => periods.map((p) => slots.get(slotKey(n, p.id))!));
+
+/** The next count to check after this one, from the top again at the end. */
+export function nextUnchecked(results: Results, after: Slot): Slot | undefined {
+  const all = inOrder(results);
+  const at = all.indexOf(after);
+  return [...all.slice(at + 1), ...all.slice(0, at)].find((s) => !done(s));
+}
+
 export function Counts({ study, results, files, edit, place, setPlace, say, go }: Props) {
   const { network, periods, nodes } = results;
   const period = periods.find((p) => p.id === place.period) ?? periods[0];
@@ -64,7 +76,7 @@ export function Counts({ study, results, files, edit, place, setPlace, say, go }
         <Title text={`Counts: ${nodeName(network, node)}`} step="counts" go={go} quiet />
         <SlotCounts {...{ study, results, files, edit, say, slot, go }} place={{ ...place, node, period: period.id }} setPlace={setPlace} />
       </div>
-      <Panel study={study} results={results} files={files} edit={edit} slot={slot} place={place} />
+      <Panel study={study} results={results} files={files} edit={edit} slot={slot} place={place} go={go} />
     </main>
   );
 }
@@ -72,8 +84,7 @@ export function Counts({ study, results, files, edit, place, setPlace, say, go }
 /** Every intersection in every peak hour. */
 function Overview({ study, results, go }: Pick<Props, 'study' | 'results' | 'go'>) {
   const { network, periods, nodes, uncounted } = results;
-  const slots = nodes.flatMap((n) => periods.map((p) => results.slots.get(slotKey(n, p.id))!));
-  const done = (s: Slot) => s.checked && s.errors.length === 0;
+  const slots = inOrder(results);
   const next = slots.find((s) => !done(s));
   const faulty = slots.filter((s) => s.errors.length > 0).length;
   const peaks = (id: string) => [...new Set(slots.filter((s) => s.period.id === id && s.peak !== null).map((s) => s.peak!))];
@@ -90,7 +101,7 @@ function Overview({ study, results, go }: Pick<Props, 'study' | 'results' | 'go'
             <tbody>
               {nodes.map((n) => (
                 <tr key={n}>
-                  <th scope="row"><button type="button" className="link flush" onClick={() => go('counts', { node: n, period: null })}>{n} {nodeName(network, n)}</button></th>
+                  <th scope="row" className="clip" title={nodeName(network, n)}><button type="button" className="link flush" onClick={() => go('counts', { node: n, period: null })}>{n} {nodeName(network, n)}</button></th>
                   {periods.map((p) => {
                     const slot = results.slots.get(slotKey(n, p.id))!;
                     const total = slot.volumes && Object.values(slot.volumes).reduce((a, b) => a + b, 0);
@@ -288,10 +299,11 @@ function PeakTable({ slot, results }: { slot: Slot; results: Results }) {
   );
 }
 
-function Panel({ study, results, files, edit, slot, place }: Pick<Props, 'study' | 'results' | 'files' | 'edit' | 'place'> & { slot: Slot }) {
+function Panel({ study, results, files, edit, slot, place, go }: Pick<Props, 'study' | 'results' | 'files' | 'edit' | 'place' | 'go'> & { slot: Slot }) {
   const { sheet, cell } = place;
   const file = slot.file?.file;
   const key = slotKey(slot.node, slot.period.id);
+  const next = nextUnchecked(results, slot);
   const row = cell && slot.rows[sheet].find((r) => r.row === cell.row && cell.header in r.values);
   const header = file && row ? fileHeader(file, sheet, row.row, cell.header) : '';
   const k = file && row ? cellKey(file.id, sheet, row.row, header) : null;
@@ -339,6 +351,7 @@ function Panel({ study, results, files, edit, slot, place }: Pick<Props, 'study'
             <button type="button" disabled={!correction} onClick={restore}>Restore file value</button>
           </>
         ) : <span className="muted">No cell selected</span>}
+        {slot.checked && next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked</button>}
         {slot.checked
           ? <Check on set={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: '' } }))}>Checked</Check>
           : <button type="button" className="primary" onClick={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: slot.signature } }))}>Mark as checked</button>}
