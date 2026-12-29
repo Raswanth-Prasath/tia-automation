@@ -13,11 +13,13 @@ export interface Place {
   sheet: SheetName;
   /** Row in the sheet and column header. */
   cell: { row: number; header: string } | null;
+  /** The lanes of an intersection, on Volumes. */
+  lanes: boolean;
   /** The development on Trip distribution. */
   development: string | null;
 }
 
-export const NO_PLACE: Place = { screen: 'trips', node: null, period: null, sheet: 'Vehicles', cell: null, development: null };
+export const NO_PLACE: Place = { screen: 'trips', node: null, period: null, sheet: 'Vehicles', cell: null, lanes: false, development: null };
 
 export type Go = (screen: Place['screen'], at?: Partial<Omit<Place, 'screen'>>) => void;
 

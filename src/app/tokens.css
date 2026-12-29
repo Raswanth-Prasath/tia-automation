@@ -43,6 +43,8 @@
 
   /* Map */
   --road: #c2c8d0;
+  --pavement: #59626f;
+  --median: #f5b82e;
   --picked: #c2410c;
   --signal-red: #ef4444;
   --signal-yellow: #fbbf24;

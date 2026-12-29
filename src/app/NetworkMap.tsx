@@ -129,11 +129,7 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, h
           onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); }}>
           <svg width={width} height={height} role="group" aria-label={label}>
             {children({ at, room, roads: roadsOf(network) })}
-            <g transform={`translate(${width - 32} 14)`} aria-label="North is up">
-              <rect x="-16" y="-4" width="32" height="52" rx="4" fill="var(--page)" opacity="0.8" />
-              <text x="0" y="12" textAnchor="middle" fontWeight="600">N</text>
-              <path d="M0 18L9 42L0 36L-9 42Z" fill="currentColor" />
-            </g>
+            <North x={width - 32} />
           </svg>
         </div>
       </div>
@@ -141,3 +137,11 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, h
     </>
   );
 }
+
+export const North = ({ x }: { x: number }) => (
+  <g transform={`translate(${x} 14)`} aria-label="North is up">
+    <rect x="-16" y="-4" width="32" height="52" rx="4" fill="var(--page)" opacity="0.8" />
+    <text x="0" y="12" textAnchor="middle" fontWeight="600">N</text>
+    <path d="M0 18L9 42L0 36L-9 42Z" fill="currentColor" />
+  </g>
+);

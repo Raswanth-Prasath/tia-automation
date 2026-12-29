@@ -223,7 +223,7 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
 }
 
 const fileCache = new WeakMap<NetworkFile, UtdfFile>();
-const utdfOf = (file: NetworkFile): UtdfFile => {
+export const utdfOf = (file: NetworkFile): UtdfFile => {
   let utdf = fileCache.get(file);
   if (!utdf) fileCache.set(file, (utdf = readUtdf(encodeText(file.text, file.encoding))));
   return utdf;

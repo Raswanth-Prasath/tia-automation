@@ -60,7 +60,7 @@ export function App() {
 
   const go: Go = (screen, at) => {
     // A step with several screens opens on its first one, unless it is told which.
-    setPlace((p) => ({ ...p, cell: null, ...(screen === 'counts' ? { node: null } : {}), ...at, screen }));
+    setPlace((p) => ({ ...p, cell: null, lanes: false, ...(screen === 'counts' ? { node: null } : {}), ...at, screen }));
     setMessage('');
     window.scrollTo(0, 0);
   };
@@ -112,7 +112,7 @@ export function App() {
                 : screen === 'counts' ? <Counts {...common} files={files} place={place} setPlace={setPlace} say={setMessage} />
                   : screen === 'growth' ? <Growth {...common} />
                     : screen === 'distribution' ? <Distribution key={place.development} {...common} plan={plan} picked={place.development} />
-                      : screen === 'volumes' ? <Volumes results={outcome.results} plan={outcome.plan} scenarios={scenarios} goTo={goTo} go={go} />
+                      : screen === 'volumes' ? <Volumes study={outcome.study} lanes={place.lanes} results={outcome.results} plan={outcome.plan} scenarios={scenarios} goTo={goTo} go={go} />
                         : <Export {...common} outcome={outcome} goTo={goTo} />}
       </div>
       <div role="status" className="message">{message}</div>

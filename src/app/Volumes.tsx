@@ -1,8 +1,11 @@
 import { type ReactNode, useMemo, useState } from 'react';
-import { type Direction, findMovement, type Turn } from '../synchro/network.ts';
+import { findMovement, type Turn } from '../synchro/network.ts';
 import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
 import type { Issue, Plan, ScenarioResult } from '../study/scenarios.ts';
+import type { Study } from '../study/study.ts';
 import type { Volumes as VolumeTable } from '../volumes/volumes.ts';
+import { ANGLE, ARROW, ARROWS, Signal, Stop } from './arrows.tsx';
+import { Lanes } from './Lanes.tsx';
 import { type MapView, NetworkMap, type Point } from './NetworkMap.tsx';
 import { Check, Issues, Segments, Title } from './parts.tsx';
 import type { Go } from './place.ts';
@@ -39,7 +42,12 @@ function partsOf(s: ScenarioResult, node: string, counted: boolean): Part[] {
   return [...parts, { name: { existing: 'Existing', 'no build': 'No Build', build: 'Build', improved: 'Build with improvements' }[kind], values: s.volumes, total: true }];
 }
 
-export function Volumes({ results, plan, scenarios, goTo, go }: { results: Results; plan: Plan; scenarios: ScenarioResult[]; goTo: (issue: Issue, period: string) => void; go: Go }) {
+export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
+  study: Study; results: Results; plan: Plan; scenarios: ScenarioResult[];
+  /** Shows the lanes of one intersection instead of the map and the table. */
+  lanes: boolean;
+  goTo: (issue: Issue, period: string) => void; go: Go;
+}) {
   const [view, setView] = useState<'map' | 'both' | 'table'>('both');
   const [legend, setLegend] = useState(false);
   const [name, setName] = useState('');
@@ -56,7 +64,7 @@ export function Volumes({ results, plan, scenarios, goTo, go }: { results: Resul
   const area = s && plan.area.networks.get(s.networkId);
 
   if (!s || !area || !period) {
-    return <main className="screen"><div className="content"><Title text="Turning movement volumes" step="volumes" go={go} /><span className="notice">No scenarios yet. Add the study years on Scope and the counts on Setup.</span></div></main>;
+    return <main className="screen"><div className="content"><Title text={lanes ? 'Lanes' : 'Turning movement volumes'} step="volumes" go={go} /><span className="notice">No scenarios yet. Add the study years on Scope and the counts on Setup.</span></div></main>;
   }
   const { network, matches, intersections } = area;
   const at = intersections.find((i) => i.id === node) ?? intersections[0];
@@ -78,10 +86,11 @@ export function Volumes({ results, plan, scenarios, goTo, go }: { results: Resul
     .map((p, i) => { const v = p.values[at!.id]![on.id]!; return `${i === 0 ? (v < 0 ? '−' : '') : v < 0 ? '− ' : '+ '}${Math.abs(v)} ${p.name.toLowerCase()}`; }).join(' ');
   const shown = results.periods.filter((p) => !off.includes(p.id));
 
-  const tools = (zoom: ReactNode) => (
+  const textOf = (n: string, m: string) => shown.map((q) => marked(q.id, here.find((x) => x.period.id === q.id)?.volumes[n]?.[m] ?? '–')).join(' ');
+  const tools = (zoom: ReactNode, marks = zoom !== null) => (
     <div className="row middle">
       <select className="pickwide" aria-label="Scenario" value={picked} onChange={(e) => setName(e.target.value)}>{names.map((n) => <option key={n}>{n}</option>)}</select>
-      {zoom && <div className="checks" role="group" aria-label="Periods on the map">
+      {marks && <div className="checks" role="group" aria-label="Periods on the map">
         {results.periods.map((p) => (
           <Check key={p.id} on={!off.includes(p.id)} set={(yes) => setOff(yes ? off.filter((x) => x !== p.id) : [...off, p.id])}>{p.name} <strong>{marked(p.id, 'XX')}</strong></Check>
         ))}
@@ -91,6 +100,33 @@ export function Volumes({ results, plan, scenarios, goTo, go }: { results: Resul
       {zoom}
     </div>
   );
+
+  const pickRow = (
+    <div className="row middle">
+      <select className="pickwide" aria-label="Intersection" value={at?.id} onChange={(e) => { setNode(e.target.value); setMovement(''); setFocus(Number(e.target.value)); }}>
+        {intersections.map((i) => <option key={i.id} value={i.id}>{i.id}  {nodeName(network, Number(i.id))}{i.counted ? '' : ' (no count)'}</option>)}
+      </select>
+      <Segments label="Period" value={period.id} onPick={setPeriod} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
+      <div className="bar grow" role="group" aria-label="Selected movement">
+        <strong>{on ? on.name : 'No movement selected'}</strong>
+        <span role="status">{on && s.volumes[at!.id] && `= ${formula || '0'} = ${s.volumes[at!.id]![on.id]}`}</span>
+      </div>
+    </div>
+  );
+  const file = study.networks.find((n) => n.id === s.networkId);
+  if (lanes && at && file) {
+    return (
+      <main className="screen">
+        <div className="content tight">
+          <Title text="Lanes" step="volumes" go={go} />
+          {tools(null, true)}
+          {pickRow}
+          <Lanes file={file} network={network} node={Number(at.id)} movement={movement} pick={setMovement}
+            list={list.map((m) => ({ ...m, neighbor: matches[at.id]!.legs[m.from]!, text: textOf(at.id, m.id) }))} />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="screen">
@@ -118,16 +154,7 @@ export function Volumes({ results, plan, scenarios, goTo, go }: { results: Resul
             )}
           </div>
         )}
-        <div className="row middle">
-          <select className="pickwide" aria-label="Intersection" value={at?.id} onChange={(e) => { setNode(e.target.value); setMovement(''); setFocus(Number(e.target.value)); }}>
-            {intersections.map((i) => <option key={i.id} value={i.id}>{i.id}  {nodeName(network, Number(i.id))}{i.counted ? '' : ' (no count)'}</option>)}
-          </select>
-          <Segments label="Period" value={period.id} onPick={setPeriod} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
-          <div className="bar grow" role="group" aria-label="Selected movement">
-            <strong>{on ? on.name : 'No movement selected'}</strong>
-            <span role="status">{on && s.volumes[at!.id] && `= ${formula || '0'} = ${s.volumes[at!.id]![on.id]}`}</span>
-          </div>
-        </div>
+        {pickRow}
         {view !== 'map' && (
           <div className="scroll">
             <table className="grid parts" style={{ minWidth: 232 + 52 * list.length }}>
@@ -156,31 +183,9 @@ export function Volumes({ results, plan, scenarios, goTo, go }: { results: Resul
 const Key = ({ text, children }: { text: string; children: React.ReactNode }) => (
   <span className="key"><svg width="24" height="28" viewBox="0 -2 24 28" aria-hidden="true">{children}</svg>{text}</span>
 );
-const Signal = ({ x, y }: Point) => (
-  <g transform={`translate(${x} ${y})`}>
-    <rect x="-5" y="-13" width="10" height="26" rx="2" fill="var(--ink)" />
-    <circle cy="-8" r="3" fill="var(--signal-red)" /><circle r="3" fill="var(--signal-yellow)" /><circle cy="8" r="3" fill="var(--signal-green)" />
-  </g>
-);
-const Stop = ({ x, y }: Point) => (
-  <g transform={`translate(${x} ${y})`}>
-    <path d="M-4 -9.5H4L9.5 -4V4L4 9.5H-4L-9.5 4V-4Z" fill="var(--stop-sign)" />
-    <text y="2.5" textAnchor="middle" fontSize="var(--text-stop-sign)" fontWeight="700" fill="var(--page)">STOP</text>
-  </g>
-);
-
-/** For a car going to the right of the drawing. The left turn points up, as seen by the driver. */
-const ARROWS: Record<Turn, string> = {
-  through: 'M-8 0H8M3 -4L8 0L3 4',
-  left: 'M-7 5H3V-6M-1 -2L3 -7L7 -2',
-  right: 'M-7 -5H3V6M-1 2L3 7L7 2',
-  uturn: 'M-6 5H5V-4H-6M-2 -8L-6 -4L-2 0',
-};
-const ARROW = { fill: 'none', stroke: 'var(--blue)', strokeWidth: 1.8 } as const;
 const SIDES = ['W', 'N', 'E', 'S'] as const;
 type Side = (typeof SIDES)[number];
 const SIDE_AT: Record<Side, Point> = { W: { x: -1, y: 0 }, N: { x: 0, y: -1 }, E: { x: 1, y: 0 }, S: { x: 0, y: 1 } };
-const ANGLE: Record<Direction, number> = { EB: 0, SE: 45, SB: 90, SW: 135, WB: 180, NW: 225, NB: 270, NE: 315 };
 const DRIVER_ORDER: Turn[] = ['uturn', 'left', 'through', 'right'];
 
 /** Gives every leg its own side of the intersection, as close as possible to where it is. */

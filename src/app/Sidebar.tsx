@@ -28,6 +28,10 @@ export function Sidebar({ study, results, scope, toDo, place, go }: {
       on: d === development, go: () => go('distribution', { development: d.id }),
     })),
   };
+  parts.volumes = [
+    { key: 'volumes', text: 'Volumes', n: 0, on: !place.lanes, go: () => go('volumes') },
+    { key: 'lanes', text: 'Lanes', n: 0, on: place.lanes, go: () => go('volumes', { lanes: true }) },
+  ];
   // A step nobody has worked on yet has no tick, even with nothing to do.
   const worked: Partial<Record<Step, boolean>> = {
     trips: developments.length > 0, scope: scope.agreed, setup: results.files.length > 0, counts: results.nodes.some((n) => results.periods.some((p) => results.slots.has(slotKey(n, p.id)))),
