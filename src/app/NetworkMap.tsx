@@ -39,6 +39,17 @@ export function roadsOf(network: Network): Road[] {
   return [...roads.values()];
 }
 
+/** A map height that leaves room in the window for what is under it. */
+export function useMapHeight(under: number, least: number, most: number): number {
+  const [inside, setWindow] = useState(window.innerHeight);
+  useEffect(() => {
+    const onSize = () => setWindow(window.innerHeight);
+    window.addEventListener('resize', onSize);
+    return () => window.removeEventListener('resize', onSize);
+  }, []);
+  return Math.min(Math.max(inside - under, least), most);
+}
+
 /** The Synchro network, drawn from its node positions. Drag to move, and use the mouse wheel to zoom. */
 export function NetworkMap({ network, height = 520, margin = 60, focus, label, head, children }: {
   network: Network;
@@ -60,9 +71,18 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, h
   const nodes = placed(network);
   const [xs, ys] = [nodes.map((n) => n.x), nodes.map((n) => n.y)];
   const [left, right, bottom, top] = nodes.length > 0 ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 1, 0, 1];
-  const fit = Math.min((width - 2 * Math.min(margin + 20, width / 3)) / Math.max(right - left, 1), (height - 2 * Math.min(margin, height / 3)) / Math.max(top - bottom, 1));
+  const fit = Math.min((width - 2 * Math.min(margin + 20, width / 3)) / Math.max(right - left, 1), (height - 2 * Math.min(margin, 0.42 * height)) / Math.max(top - bottom, 1));
+  /** Close enough to see this node apart from the ones around it. */
+  const near = (node: Point & { id: number }, least: number): Camera => {
+    const closest = Math.min(...nodes.filter((n) => n !== node).map((n) => Math.hypot(n.x - node.x, n.y - node.y)));
+    const zoom = Math.max(least, Math.min(100 / Math.max(closest, 1), fit * 8));
+    return { zoom, x: width / 2 - zoom * node.x, y: height / 2 + zoom * node.y };
+  };
   const all: Camera = { zoom: fit, x: width / 2 - (fit * (left + right)) / 2, y: height / 2 + (fit * (top + bottom)) / 2 };
-  const now = camera ?? all;
+  // Starts at the picked intersection where the others would cover it.
+  const first = nodes.find((n) => n.id === focus);
+  const covered = first && nodes.some((n) => n !== first && fit * Math.hypot(n.x - first.x, n.y - first.y) < 30);
+  const now = camera ?? (covered ? near(first, fit) : all);
   const latest = useRef(now);
   latest.current = now;
 
@@ -92,9 +112,7 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, h
     const node = nodes.find((n) => n.id === focus);
     if (!node || shown.current === focus) { shown.current = focus; return; }
     shown.current = focus;
-    const closest = Math.min(...nodes.filter((n) => n !== node).map((n) => Math.hypot(n.x - node.x, n.y - node.y)));
-    const zoom = Math.max(now.zoom, Math.min(100 / Math.max(closest, 1), fit * 8));
-    setCamera({ zoom, x: width / 2 - zoom * node.x, y: height / 2 + zoom * node.y });
+    setCamera(near(node, latest.current.zoom));
   }, [focus]);
 
   const down = (e: PointerEvent) => { drag.current = { from: { x: e.clientX, y: e.clientY }, camera: now, moved: false }; };
@@ -118,7 +136,7 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, h
     <div className="row middle" role="group" aria-label="Zoom">
       <button type="button" className="square" aria-label="Zoom out" onClick={() => zoomBy(0.8)}>−</button>
       <button type="button" className="square" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
-      <button type="button" onClick={() => setCamera(null)}>Show all</button>
+      <button type="button" onClick={() => setCamera(all)}>Show all</button>
     </div>
   );
   return (

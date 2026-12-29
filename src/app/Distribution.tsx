@@ -1,15 +1,17 @@
 import { type ReactNode, useState } from 'react';
 import type { Network } from '../synchro/network.ts';
-import { number } from '../study/future.ts';
+import { percent } from '../study/future.ts';
 import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
-import { endNodes, pathsBetween, type RouteResult, routeNetworkId, show } from '../study/routing.ts';
+import { endNodes, pathsBetween, type RouteResult, routeNetworkId, sharesOf, show, tabOf } from '../study/routing.ts';
 import type { Plan } from '../study/scenarios.ts';
 import type { DevelopmentEntry, Period, RestrictionEntry, RouteEntry, Study } from '../study/study.ts';
 import { type CellAt, gridKeys, gridPaste } from './grid.ts';
-import { type MapView, NetworkMap } from './NetworkMap.tsx';
+import { type MapView, NetworkMap, useMapHeight } from './NetworkMap.tsx';
 import { Chip, Cross, Field, Segments, Title } from './parts.tsx';
 import type { Go } from './place.ts';
 import type { Edit } from './useStudy.ts';
+
+type Tab = 'roads' | 'passBy' | 'closed';
 
 interface Props {
   study: Study;
@@ -18,6 +20,8 @@ interface Props {
   edit: Edit;
   go: Go;
   picked: string | null;
+  start: Tab;
+  say: (message: string) => void;
 }
 
 const DIRECTIONS: Record<string, string> = {
@@ -40,10 +44,11 @@ function describe(passed: { node: number; name: string }[]): string {
 type Kind = 'in' | 'out';
 type View = 'map' | 'both' | 'table';
 
-export function Distribution({ study, results, plan, edit, go, picked }: Props) {
+export function Distribution({ study, results, plan, edit, go, picked, start, say }: Props) {
   const [kind, setKind] = useState<Kind>('in');
-  const [tab, setTab] = useState<'roads' | 'passBy' | 'closed'>('roads');
+  const [tab, setTab] = useState<Tab>(start);
   const [view, setView] = useState<View>('both');
+  const height = useMapHeight(view === 'map' ? 280 : 540, 240, view === 'map' ? 900 : 360);
   const at = Math.max(study.developments.findIndex((d) => d.id === picked), 0);
   const development = study.developments[at];
   const network = plan.routes?.network;
@@ -60,17 +65,22 @@ export function Distribution({ study, results, plan, edit, go, picked }: Props) 
     edit((s) => ({ ...s, developments: s.developments.map((d) => (d.id === development.id ? { ...d, ...value } : d)) }), key && `${development.id} ${key}`);
   const ends = endNodes(network);
   const drives = new Set(development.routing === 'percent'
-    ? Object.entries(development.driveways).filter(([, v]) => (number(v) ?? 0) > 0).map(([n]) => Number(n))
+    ? Object.entries(development.driveways).filter(([, v]) => (percent(v) ?? 0) > 0).map(([n]) => Number(n))
     : development.routes.flatMap((r) => (r.nodes.length === 0 ? [] : [r.kind === 'in' ? r.nodes.at(-1)! : r.nodes[0]!])));
   const name = (node: number | undefined) => (node === undefined ? 'Outside study area' : ends.find((e) => e.node === node)?.name ?? `Node ${node}`);
   const routes = routing?.routes.filter((r) => r.kind === kind) ?? [];
   const byHand = development.routing === 'routes';
-  const setMode = (mode: DevelopmentEntry['routing']) => change({
-    routing: mode,
-    // Drawing starts from the routes that the percentages gave.
-    ...(mode === 'routes' && development.routes.length === 0 && routing
-      ? { routes: routing.routes.map((r): RouteEntry => ({ id: crypto.randomUUID(), kind: r.kind, nodes: r.nodes, share: String(+(100 * r.share).toFixed(6)) })) } : {}),
-  });
+  const setMode = (mode: DevelopmentEntry['routing']) => {
+    if (mode === development.routing) return;
+    if (mode === 'percent') return change({ routing: mode, routesFrom: sharesOf(development) });
+    // Drawing starts from the routes that the percentages give. Routes drawn before stay while the percentages are the same.
+    const again = routing && routing.routes.length > 0 && development.routesFrom !== sharesOf(development);
+    change({
+      routing: mode,
+      ...(again ? { routes: routing.routes.map((r): RouteEntry => ({ id: crypto.randomUUID(), kind: r.kind, nodes: r.nodes, share: String(+(100 * r.share).toFixed(6)) })) } : {}),
+    });
+    if (again && development.routes.length > 0) say('Routes made again from the percentages by road. Ctrl+Z brings the old ones back');
+  };
   const copyReversed = () => {
     const other = kind === 'in' ? 'out' : 'in';
     change({ routes: [
@@ -94,23 +104,27 @@ export function Distribution({ study, results, plan, edit, go, picked }: Props) 
       <span className="fill" />{zoom}
     </div>
   );
-  const errors = (routing?.errors ?? []).filter((e) => (tab === 'passBy') === e.startsWith('Pass-by') && (tab !== 'closed'));
+  const errors = (routing?.errors ?? []).filter((e) => tabOf(e) === tab);
+  const flag = (of: Tab, text: string) => {
+    const n = of === 'closed' ? plan.routeErrors.filter((e) => tabOf(e) === of).length : (routing?.errors ?? []).filter((e) => tabOf(e) === of).length;
+    return { id: of, text: n === 0 ? text : <>{text} <span className="count" aria-label={`${n} to do`}>{n}</span></> };
+  };
 
   return (
     <main className="screen">
       <div className="content tight">
         <Title text={`Trip distribution: ${title}`} step="distribution" go={go} next={next && { text: next.name.trim() || 'No name', go: () => go('distribution', { development: next.id }) }}>
-          <Segments label="Section" value={tab} onPick={setTab} options={[{ id: 'roads', text: 'Roads' }, { id: 'passBy', text: 'Pass-by' }, { id: 'closed', text: 'Closed turns' }]} />
+          <Segments label="Section" value={tab} onPick={setTab} options={[flag('roads', 'Roads'), flag('passBy', 'Pass-by'), flag('closed', 'Closed turns')]} />
           <Segments label="View" value={view} onPick={setView} options={[{ id: 'map', text: 'Map' }, { id: 'both', text: 'Both' }, { id: 'table', text: 'Table' }]} />
         </Title>
         {view === 'table' ? tools(null) : (
-          <RouteMap key={`${development.id} ${kind} ${development.routing}`} network={network} routes={routes} kind={kind} name={name} title={title} drives={drives} height={view === 'map' ? 600 : 360} head={tools}
+          <RouteMap key={`${development.id} ${kind} ${development.routing}`} network={network} routes={routes} kind={kind} name={name} title={title} drives={drives} height={height} head={tools}
             add={byHand ? (nodes, share) => change({ routes: [...development.routes, { id: crypto.randomUUID(), kind, nodes, share }] }) : null}
             left={+(100 - total(kind)).toFixed(4)} />
         )}
         {errors.length > 0 && <ul className="problems">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
         {view !== 'map' && (tab === 'roads'
-          ? <Roads {...{ study, plan, development, network, ends, kind, name, change, drives }} periods={results.periods} routes={routes} copyReversed={copyReversed} />
+          ? <Roads {...{ study, plan, development, network, ends, kind, name, change, drives }} periods={results.periods} routes={routes} copyReversed={copyReversed} say={say} />
           : tab === 'passBy' ? <PassBy plan={plan} development={development} change={change} />
             : <Restrictions study={study} plan={plan} edit={edit} network={network} />)}
       </div>
@@ -123,9 +137,9 @@ const tag = (percent: number) => <Chip good={Math.abs(percent - 100) < 1e-6}>{sh
 const way = (network: Network, nodes: number[]) => nodes.slice(1, -1).filter((n) => network.movements.some((m) => m.node === n)).join(' → ');
 
 /** Every road as a row, with its share, its route and its trips. */
-function Roads({ study, plan, development, network, ends, periods, routes, kind, name, change, copyReversed, drives }: {
+function Roads({ study, plan, development, network, ends, periods, routes, kind, name, change, copyReversed, drives, say }: {
   study: Study; plan: Plan; development: DevelopmentEntry; network: Network; ends: ReturnType<typeof endNodes>; periods: Period[]; routes: RouteResult[]; kind: Kind;
-  name: (node: number | undefined) => string; change: (value: Partial<DevelopmentEntry>, key?: string) => void; copyReversed: () => void; drives: Set<number>;
+  name: (node: number | undefined) => string; change: (value: Partial<DevelopmentEntry>, key?: string) => void; copyReversed: () => void; drives: Set<number>; say: (message: string) => void;
 }) {
   const byHand = development.routing === 'routes';
   const landUses = plan.developments.find((d) => d.entry.id === development.id)?.landUses ?? [];
@@ -136,7 +150,7 @@ function Roads({ study, plan, development, network, ends, periods, routes, kind,
     return <td key={`${p.id} ${k}`} className="num">{all === null ? '–' : Math.round(all * share)}</td>;
   }));
   const others = study.developments.filter((d) => d.id !== development.id && Object.values(d.gateways).some((v) => v.trim() !== ''));
-  const sum = (values: Record<string, string>) => Object.values(values).reduce((n, v) => n + (number(v) ?? 0), 0);
+  const sum = (values: Record<string, string>) => Object.values(values).reduce((n, v) => n + (percent(v) ?? 0), 0);
   const columns = ['gateways', 'driveways'] as const;
   const set = (list: { row: number; column: number; value: string }[], key?: string) => {
     const next = { gateways: { ...development.gateways }, driveways: { ...development.driveways } };
@@ -146,7 +160,12 @@ function Roads({ study, plan, development, network, ends, periods, routes, kind,
     }
     change(next, key);
   };
-  const paste = ({ row, column }: CellAt, block: string[][]) => set(block.flatMap((line, i) => line.map((value, j) => ({ row: row + i, column: column + j, value }))));
+  const paste = ({ row, column }: CellAt, block: string[][]) => {
+    const cells = block.flatMap((line, i) => line.map((value, j) => ({ row: row + i, column: column + j, value })));
+    const outside = cells.filter((c) => c.value !== '' && (!ends[c.row] || !columns[c.column])).length;
+    set(cells);
+    if (outside > 0) say(`${outside} ${outside === 1 ? 'value' : 'values'} outside the table, not pasted`);
+  };
   const copyDown = ({ row, column }: CellAt) => { const above = ends[row - 1]; if (above) set([{ row, column, value: development[columns[column]!][above.node] ?? '' }]); };
   const setRoute = (id: string, share: string) => change({ routes: development.routes.map((r) => (r.id === id ? { ...r, share } : r)) }, `share ${id}`);
   const both = !byHand;
@@ -160,36 +179,38 @@ function Roads({ study, plan, development, network, ends, periods, routes, kind,
   const gateway = (r: RouteResult) => (r.kind === 'in' ? r.nodes[0] : r.nodes.at(-1));
 
   if (byHand) {
-    const total = routes.reduce((n, r) => n + r.share, 0);
+    // From what is typed, so a row stays while its share is empty.
+    const drawn = development.routes.filter((r) => r.kind === kind);
+    const total = drawn.reduce((n, r) => n + (percent(r.share) ?? 0), 0) / 100;
     return (
       <>
         <div className="scroll">
           <table>
             {head(<><th rowSpan={2}>From</th><th rowSpan={2}>To</th><th rowSpan={2} className="num">Share, %</th><th rowSpan={2}>Route</th><th rowSpan={2}>Turns</th></>)}
             <tbody>
-              {routes.map((r) => (
-                <tr key={r.entry!.id}>
+              {drawn.map((r) => (
+                <tr key={r.id}>
                   <th scope="row">{name(r.nodes[0])}</th>
                   <td>{r.nodes.length === 0 ? '' : name(r.nodes.at(-1))}</td>
-                  <td className="num"><input type="text" inputMode="decimal" aria-label={`Share of ${name(r.nodes[0])} to ${name(r.nodes.at(-1))}`} value={development.routes.find((x) => x.id === r.entry!.id)?.share ?? ''} onChange={(e) => setRoute(r.entry!.id, e.target.value)} /></td>
+                  <td className={percent(r.share) === null ? 'num bad' : 'num'}><input type="text" inputMode="decimal" aria-label={`Share of ${name(r.nodes[0])} to ${name(r.nodes.at(-1))}`} value={r.share} onChange={(e) => setRoute(r.id, e.target.value)} /></td>
                   <td>{way(network, r.nodes)}</td>
                   <td className="wrap">{turnsOf(network, r.nodes)}</td>
-                  {cells(r.share, kind)}
-                  <td><button type="button" className="icon" aria-label="Remove route" onClick={() => change({ routes: development.routes.filter((x) => x.id !== r.entry!.id) })}><Cross /></button></td>
+                  {cells((percent(r.share) ?? 0) / 100, kind)}
+                  <td><button type="button" className="icon" aria-label="Remove route" onClick={() => change({ routes: development.routes.filter((x) => x.id !== r.id) })}><Cross /></button></td>
                 </tr>
               ))}
               <tr className="sum"><th scope="row" colSpan={2}>Total</th><td className={Math.abs(total - 1) < 1e-8 ? 'num' : 'num bad'}>{show(100 * total)}</td><td /><td />{cells(total, kind)}<td /></tr>
             </tbody>
           </table>
         </div>
-        {routes.length > 0 && <div className="row"><button type="button" onClick={copyReversed}>Copy reversed to {kind === 'in' ? 'outbound' : 'inbound'}</button></div>}
+        {drawn.length > 0 && <div className="row"><button type="button" onClick={copyReversed}>Copy reversed to {kind === 'in' ? 'outbound' : 'inbound'}</button></div>}
       </>
     );
   }
 
-  const byRoad = sum(development.gateways) + (number(development.outside) ?? 0);
+  const byRoad = sum(development.gateways) + (percent(development.outside) ?? 0);
   const atSite = sum(development.driveways);
-  const outside = (number(development.outside) ?? 0) / 100;
+  const outside = (percent(development.outside) ?? 0) / 100;
   return (
     <>
       <div className="scroll tall">
@@ -198,7 +219,7 @@ function Roads({ study, plan, development, network, ends, periods, routes, kind,
           <tbody>
             {ends.map((end, i) => {
               const mine = routes.filter((r) => gateway(r) === end.node);
-              const share = (number(development.gateways[end.node] ?? '') ?? 0) / 100;
+              const share = (percent(development.gateways[end.node] ?? '') ?? 0) / 100;
               return [
                 <tr key={end.node}>
                   <th scope="row">{end.name}</th>
@@ -235,6 +256,7 @@ function Roads({ study, plan, development, network, ends, periods, routes, kind,
           </tfoot>
         </table>
       </div>
+      {atSite === 0 && <span className="notice">Site driveway not in the list? Add it in Synchro, then load the file on Setup.</span>}
       <div className="row middle">
         {others.length > 0 && (
           <select className="auto" aria-label="Copy shares from" value="" onChange={(e) => { const from = others.find((d) => d.id === e.target.value); if (from) change({ gateways: { ...from.gateways }, outside: from.outside }); }}>
@@ -252,7 +274,7 @@ function PassBy({ plan, development, change }: { plan: Plan; development: Develo
   const hasPassBy = plan.developments.find((d) => d.entry.id === development.id)?.hasPassBy ?? false;
   if (!hasPassBy) return <span>No pass-by trips</span>;
   if (!routing || routing.passByDirections.length === 0) return <span className="notice">No road passes the site driveways.</span>;
-  const total = routing.passByDirections.reduce((n, d) => n + (number(development.passBy[d] ?? '') ?? 0), 0);
+  const total = routing.passByDirections.reduce((n, d) => n + (percent(development.passBy[d] ?? '') ?? 0), 0);
   return (
     <div className="scroll">
       <table className="narrow">
@@ -318,8 +340,8 @@ function RouteMap({ network, routes, kind, name, title, drives, height, head, ad
       <label className="check">Share, %<input type="text" inputMode="decimal" className="short" value={share} onChange={(e) => setShare(e.target.value)} /></label>
       {left > 0 && <button type="button" onClick={() => setShare(String(left))}>Use remaining {show(left)}</button>}
       <button type="button" disabled={picks.length === 0} onClick={() => { setPicks(picks.slice(0, -1)); setOption(0); }}>Undo pick</button>
-      <button type="button" disabled={number(share) === null || picks.length > 0} onClick={() => { add([], share.trim()); done(); }}>Add as outside</button>
-      <button type="button" className="primary" disabled={!path || number(share) === null} onClick={() => { add(path!.nodes, share.trim()); done(); }}>Add route</button>
+      <button type="button" disabled={percent(share) === null || picks.length > 0} onClick={() => { add([], share.trim()); done(); }}>Add as outside</button>
+      <button type="button" className="primary" disabled={!path || percent(share) === null} onClick={() => { add(path!.nodes, share.trim()); done(); }}>Add route</button>
     </div>
   );
   // A small arrow in the middle of a road, in the direction of the cars.

@@ -1,4 +1,5 @@
-import type { Plan, ScenarioResult, Step } from './scenarios.ts';
+import { tabOf } from './routing.ts';
+import type { ExportFile, Plan, ScenarioResult, Step } from './scenarios.ts';
 import { cellKey, formatTime, slotKey, type Study } from './study.ts';
 import { fileHeader, type FileResult, locate, nodeName, readable, type Results, type SheetName } from './results.ts';
 import type { Reports } from './reports.ts';
@@ -8,7 +9,7 @@ import type { Scope } from './scope.ts';
 export type Fix =
   | { kind: 'number'; value: string; unit: string; set: (study: Study, value: string) => Study }
   | { kind: 'pick'; value: string; options: [string, string][]; set: (study: Study, value: string) => Study }
-  | { kind: 'confirm'; note: string; set: (study: Study) => Study };
+  | { kind: 'confirm'; note: string; button?: string; set: (study: Study) => Study };
 
 export interface ToDo {
   key: string;
@@ -24,6 +25,8 @@ export interface ToDo {
   cell?: { row: number; header: string } | null;
   /** The development it belongs to. */
   development?: string;
+  /** The tab of Trip distribution. */
+  tab?: ReturnType<typeof tabOf>;
   fix?: Fix;
 }
 
@@ -38,8 +41,13 @@ function split(text: string): { title: string; where: string } {
   return at < 0 ? { title: upper(text), where: '' } : { title: upper(text.slice(at + 2)), where: text.slice(0, at) };
 }
 
+/** The engineer accepts that a land use opens outside the study years. */
+export const confirmOutside = (study: Study, use: string, signature: string): Study => ({
+  ...study, developments: study.developments.map((d) => ({ ...d, landUses: d.landUses.map((u) => (u.id === use ? { ...u, outsideConfirmed: signature } : u)) })),
+});
+
 /** Every open problem of the study, once, in the order of the steps. */
-export function findToDo(study: Study, results: Results, plan: Plan, scope: Scope, scenarios: ScenarioResult[], reports?: Reports): ToDo[] {
+export function findToDo(study: Study, results: Results, plan: Plan, scope: Scope, scenarios: ScenarioResult[], files: ExportFile[] = [], reports?: Reports): ToDo[] {
   const list = new Map<string, ToDo>();
   const stops = (test: (error: ScenarioResult['errors'][number], s: ScenarioResult) => boolean) =>
     scenarios.filter((s) => s.errors.some((e) => test(e, s))).map((s) => s.key);
@@ -50,7 +58,20 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
 
   for (const { entry, errors } of plan.developments) for (const e of errors) add('trips', e, { development: entry.id });
   if (plan.developments.length === 0) add('trips', 'No development');
+  for (const { entry: d, landUses } of plan.developments) for (const { entry: u, outside } of landUses) {
+    if (!outside || outside.confirmed) continue;
+    add('trips', `${d.name.trim() || 'Development'}, ${u.name.trim() || 'land use'}: ${outside.text}`, {
+      development: d.id, fix: { kind: 'confirm', note: '', set: (s) => confirmOutside(s, u.id, outside.signature) },
+    });
+  }
   for (const e of scope.errors) add('scope', e);
+  if (scope.notInScope.length > 0) {
+    const nodes = scope.notInScope.map(String);
+    add('scope', `not in scope ${nodes.join(' ')}`, {
+      title: `Counted, but not in the study: ${nodes.join(', ')}`,
+      fix: { kind: 'confirm', button: 'Add', note: 'to the study', set: (s) => ({ ...s, scopeNodes: [...new Set([...s.scopeNodes, ...nodes])] }) },
+    });
+  }
 
   for (const f of results.files) {
     if (f.file.trucksIncluded !== null) continue;
@@ -125,7 +146,7 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
       const text = `${name}: ${e}`;
       // Years are typed on Scope.
       if (/^year /.test(e)) add('scope', text, { where: y.entry.name });
-      else if (e === 'growth rate missing') add('growth', text, { fix: { kind: 'number', value: y.entry.rate, unit: '% per year', set: (s, rate) => change({ rate })(s) } });
+      else if (e.startsWith('growth rate') && !e.includes('under')) add('growth', text, { fix: { kind: 'number', value: y.entry.rate, unit: '% per year', set: (s, rate) => change({ rate })(s) } });
       else if (e === 'Synchro network not assigned') {
         add('growth', text, { fix: {
           kind: 'pick', value: '', options: [['', 'Select'], ...study.networks.map((n): [string, string] => [n.id, n.name])], set: (s, network) => change({ network: network || null })(s),
@@ -142,13 +163,20 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
   }
   for (const e of future.errors) if (e === 'No future year') add('scope', e); else add('growth', e);
 
-  for (const r of plan.routing) for (const e of r.errors) add('distribution', `${r.development.name.trim() || 'Development'}: ${e}`, { development: r.development.id });
-  for (const e of plan.routeErrors) add('distribution', e);
+  for (const r of plan.routing) for (const e of r.errors) add('distribution', `${r.development.name.trim() || 'Development'}: ${e}`, { development: r.development.id, tab: tabOf(e) });
+  for (const e of plan.routeErrors) add('distribution', e, { tab: tabOf(e) });
 
   // A rate that is missing can't be confirmed yet, so that waits.
   const unfinished = new Set(future.years.filter((y) => y.errors.length > 0).map((y) => `${y.entry.year.trim()}: growth rate not confirmed`));
   // What only the scenarios found, such as a volume below 0.
   for (const s of scenarios) for (const e of s.errors) if (!isRepeat(e.text) && !unfinished.has(e.text)) add(e.step, e.text, e.node === undefined ? {} : { node: e.node, period: s.period.id });
+
+  for (const f of files) {
+    const before = study.exported[f.result.key];
+    if (before && f.signature !== '' && before !== f.signature) {
+      add('export', `changed ${f.result.key}`, { title: study.merged[f.result.key] === before ? 'Changed since it was merged. Export and merge again' : 'Changed since it was exported. Export again', where: f.file.fileName });
+    }
+  }
 
   for (const p of reports?.problems ?? []) {
     add('results', `${p.where}: ${p.text}`, {

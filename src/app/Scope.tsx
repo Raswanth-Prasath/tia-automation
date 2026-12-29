@@ -64,11 +64,12 @@ export function Scope({ study, results, scope, edit, say, go }: Props) {
                         <input type="text" inputMode="numeric" aria-label="Existing, year" value={study.countYear ?? results.future.countYear ?? ''}
                           onChange={(e) => edit((s) => ({ ...s, countYear: e.target.value }), 'count year')} />
                       </td>
-                      <td>Existing</td><td className="num">{results.future.countYear === null ? '–' : periods.length}</td><td />
+                      <td>{scope.otherDates.length > 0 ? <span className="notice">Counts are dated {scope.otherDates.join(' and ')}</span> : 'Existing'}</td><td className="num">{results.future.countYear === null ? '–' : periods.length}</td><td />
                     </tr>
                     {study.futureYears.map((y) => {
                       const mine = scenarios.filter((s) => s.kind !== 'existing' && s.year === yearOf(y.year));
-                      const wrong = results.future.years.find((x) => x.entry.id === y.id)?.year == null;
+                      // A year is right while only the count year is missing.
+                      const wrong = results.future.years.find((x) => x.entry.id === y.id)?.errors.some((e) => e.startsWith('year ')) ?? true;
                       return (
                         <tr key={y.id}>
                           <td><input type="text" aria-label={`Name of ${y.name || y.year || 'year'}`} placeholder="Name" value={y.name} onChange={(e) => edit((s) => ({ ...s, futureYears: s.futureYears.map((x) => (x.id === y.id ? { ...x, name: e.target.value } : x)) }), `${y.id} name`)} /></td>
@@ -302,7 +303,13 @@ function Intersections({ study, results, scope, edit, say }: Omit<Props, 'go'>) 
                           <option value="">Not found, select</option>{nodes.filter((n) => !isIn(n)).map((n) => <option key={n} value={n}>{n}  {nodeName(network, n)}</option>)}
                         </select>
                       </td>
-                    ) : <td className="muted">{t.counted ? 'No file yet' : 'New'}</td>}
+                    ) : t.counted || !network ? <td className="muted">{t.counted ? 'No file yet' : 'New'}</td> : (
+                      <td className={scope.newNodes.get(t.id) == null ? 'bad' : ''}>
+                        <select aria-label={`Synchro node, ${name}`} value={scope.newNodes.get(t.id) ?? ''} onChange={(e) => setTyped(t.id, { node: e.target.value })}>
+                          <option value="">{scope.added.length === 0 ? 'In no Synchro file' : 'Not found, select'}</option>{scope.added.map((a) => <option key={a.node} value={a.node}>{a.node}  {a.name}</option>)}
+                        </select>
+                      </td>
+                    )}
                     <td><button type="button" className="icon" aria-label={`Remove ${name}`} onClick={() => edit((s) => ({ ...s, typedIntersections: s.typedIntersections.filter((x) => x.id !== t.id) }))}><Cross /></button></td>
                   </tr>
                 );

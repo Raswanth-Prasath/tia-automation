@@ -45,10 +45,10 @@ export function ToDo({ outcome, edit, go }: { outcome: Outcome; edit: Edit; go: 
                   <div className="fix">
                     {fix?.kind === 'number' && <><input type="text" inputMode="decimal" aria-label={name} value={value} onChange={(e) => set(t, e.target.value)} /><span>{fix.unit}</span></>}
                     {fix?.kind === 'pick' && <select aria-label={name} value={value} onChange={(e) => set(t, e.target.value)}>{fix.options.map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select>}
-                    {fix?.kind === 'confirm' && <><button type="button" aria-label={`Confirm: ${name}`} disabled={done} onClick={() => set(t, '')}>Confirm</button><span>{fix.note}</span></>}
+                    {fix?.kind === 'confirm' && <><button type="button" aria-label={`${fix.button ?? 'Confirm'}: ${name}`} disabled={done} onClick={() => set(t, '')}>{fix.button ?? 'Confirm'}</button><span>{fix.note}</span></>}
                   </div>
                   <span className="end">{done ? <strong>Done</strong> : <button type="button" className="link" aria-label={`Open: ${name}`}
-                    onClick={() => go(t.step, { node: t.node ?? null, period: t.period ?? null, sheet: t.sheet ?? 'Vehicles', cell: t.cell ?? null, development: t.development ?? null })}>Open</button>}</span>
+                    onClick={() => go(t.step, { node: t.node ?? null, period: t.period ?? null, sheet: t.sheet ?? 'Vehicles', cell: t.cell ?? null, development: t.development ?? null, tab: t.tab ?? null })}>Open</button>}</span>
                 </div>
               );
             })}

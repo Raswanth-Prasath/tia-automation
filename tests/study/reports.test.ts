@@ -19,7 +19,7 @@ function reports(options: (kind: string) => Options = () => ({}), title = (name:
 function read(files: ReportFile[], change: Partial<Study> = {}) {
   const s = { ...base.s, reports: files, ...change };
   const found = findReports(s, base.results, base.plan, base.scenarios, base.files);
-  return { s, ...found, toDo: findToDo(s, base.results, base.plan, findScope(s, base.results, base.plan.developments), base.scenarios, found).filter((t) => t.step === 'results') };
+  return { s, ...found, toDo: findToDo(s, base.results, base.plan, findScope(s, base.results, base.plan.developments), base.scenarios, base.files, found).filter((t) => t.step === 'results') };
 }
 const keyOf = (kind: string) => base.at(kind, kind === 'existing' ? 2030 : 2040).key;
 

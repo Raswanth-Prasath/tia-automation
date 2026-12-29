@@ -90,6 +90,8 @@ export interface LandUseEntry {
   trips: Record<string, TripEntry>;
   /** What the trips were worked out from, when they came from the ITE file. */
   ite: { code: string; size: string; unit: string } | null;
+  /** The years as they were when the engineer accepted that it opens outside them. */
+  outsideConfirmed?: string;
 }
 
 /** One route drawn by the engineer. */
@@ -120,6 +122,8 @@ export interface DevelopmentEntry {
   routes: RouteEntry[];
   /** Percent of the pass-by cars by direction of travel, such as EB. */
   passBy: Record<string, string>;
+  /** The percentages by road that the drawn routes stand for, from when the engineer last left the routes. */
+  routesFrom?: string;
 }
 
 /** A turn that is blocked in Build. Its cars make a U-turn at another intersection instead. */
@@ -139,6 +143,8 @@ export interface TypedIntersection {
   name: string;
   /** False for a new intersection or driveway. */
   counted: boolean;
+  /** The node of a new intersection in a future network, where its name differs. */
+  node?: string;
 }
 
 /** The agency's rules for the type of study. */

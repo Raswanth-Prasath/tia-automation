@@ -21,7 +21,7 @@ import { type Direction, type Network, readNetwork } from '../synchro/network.ts
 import { readUtdf } from '../synchro/utdf.ts';
 import type { Movement } from '../model/movement.ts';
 import type { Sheet } from '../volumes/passByTable.ts';
-import { type Future, findFuture, readSettings } from './future.ts';
+import { type Future, findFuture, isWholePercent, number, percent as readPercent, readSettings } from './future.ts';
 import {
   cellKey,
   type Correction,
@@ -155,7 +155,8 @@ export function fileHeader(file: CountFile, sheet: string, row: number, name: st
 /** The cell a correction stands for: a number when it is one, empty when it is empty, else the text itself. */
 export const correctedValue = ({ value }: Correction): unknown => {
   const text = value.trim();
-  return text === '' ? null : /^\d+$/.test(text) ? Number(text) : text;
+  const count = number(text);
+  return text === '' ? null : count !== null && Number.isInteger(count) && count >= 0 ? count : text;
 };
 
 /** The sheets with the corrections and node numbers of the study put in. The file's own sheets don't change. */
@@ -450,7 +451,8 @@ function addPeaks(study: Study, network: Network | null, period: Period, slots: 
 
 function addVolumes(study: Study, network: Network | null, slot: Slot, count: IntersectionCount, start: number): void {
   const typed = study.truckPercents[slotKey(slot.node, slot.period.id)]?.trim() ?? '';
-  const percent = /^\d+$/.test(typed) && Number(typed) <= 100 ? Number(typed) : null;
+  const value = readPercent(typed);
+  const percent = value !== null && isWholePercent(value) ? value : null;
   if (!slot.trucksCounted && typed !== '' && percent === null) slot.errors.push('Heavy vehicle % must be a whole number from 0 to 100, as in Synchro');
   const entered = !slot.trucksCounted && percent !== null
     ? { enteredTruckPercent: Object.fromEntries(count.movements.map((m) => [m.id, percent])) }

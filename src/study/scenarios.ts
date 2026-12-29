@@ -9,7 +9,7 @@ import { applyAccessChange, type Reroute, roundUpTo5 } from '../volumes/scenario
 import { fillUncounted } from '../volumes/uncounted.ts';
 import { addVolumes, mapVolumes, negativeVolumes, type Volumes } from '../volumes/volumes.ts';
 import { type Area, type AreaNetwork, findArea } from './area.ts';
-import { isWholePercent, number, type Scenario, yearOf, type YearResult } from './future.ts';
+import { isWholePercent, number, percent, type Scenario, yearOf, type YearResult } from './future.ts';
 import { movementName, type Results } from './results.ts';
 import { developmentRoutes, type DevelopmentRoutes, reroute, routeArea } from './routing.ts';
 import { type NetworkFile, type Period, type RestrictionEntry, slotKey, type Study } from './study.ts';
@@ -116,7 +116,7 @@ function findScenario(study: Study, results: Results, plan: Plan, scenario: Scen
   const existing: Volumes = {};
   const factors: ScenarioResult['factors'] = {};
   const phf = number(study.uncountedPhf);
-  const truckPercent = number(study.uncountedTrucks);
+  const truckPercent = percent(study.uncountedTrucks);
   const settings = phf !== null && phf >= 0.25 && phf <= 1 && truckPercent !== null && isWholePercent(truckPercent)
     ? { phf, truckPercent } : null;
   if (!settings && here.intersections.some((i) => !i.counted)) add('growth', ['Intersections without a count: enter PHF from 0.25 to 1 and a whole heavy vehicle %']);

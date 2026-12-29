@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { number } from '../study/future.ts';
+import { number, percent, yearOf } from '../study/future.ts';
 import type { Results } from '../study/results.ts';
 import type { Plan } from '../study/scenarios.ts';
 import type { DevelopmentEntry, LandUseEntry, Period, Study, TripEntry } from '../study/study.ts';
 import { type DevelopmentResult, NO_TRIPS } from '../study/trips.ts';
+import { confirmOutside } from '../study/todo.ts';
 import { type CellAt, gridKeys, gridPaste } from './grid.ts';
 import { Check, Chip, Field, Title } from './parts.tsx';
 import type { Go } from './place.ts';
@@ -29,7 +30,7 @@ const columnsOf = (periods: Period[]): Column[] => {
   ];
 };
 
-export function Trips({ study, results, plan, edit, go }: { study: Study; results: Results; plan: Plan; edit: Edit; go: Go }) {
+export function Trips({ study, results, plan, edit, go, say }: { study: Study; results: Results; plan: Plan; edit: Edit; go: Go; say: (message: string) => void }) {
   const [picked, setPicked] = useState('');
   const { periods } = results;
   const { developments } = study;
@@ -41,10 +42,19 @@ export function Trips({ study, results, plan, edit, go }: { study: Study; result
     edit((s) => ({ ...s, developments: s.developments.map((d) => ({ ...d, landUses: d.landUses.map((u) => change.get(u.id)?.(u) ?? u) })) }), key);
   const changeDevelopment = (id: string, change: Partial<DevelopmentEntry>, key?: string) =>
     edit((s) => ({ ...s, developments: s.developments.map((d) => (d.id === id ? { ...d, ...change } : d)) }), key && `${id} ${key}`);
-  const paste = (at: CellAt, block: string[][]) => changeUses(new Map(block.flatMap((line, i) => {
-    const row = rows[at.row + i];
-    return row ? [[row.u.id, (u: LandUseEntry) => line.reduce((use, value, j) => columns[at.column + j]?.set(use, value) ?? use, u)] as const] : [];
-  })));
+  /** Pastes into one development, which gets the rows that are missing. */
+  const paste = (at: CellAt, block: string[][]) => {
+    const { d, u: first } = rows[at.row]!;
+    const from = d.landUses.indexOf(first);
+    const lines = block.filter((line, i) => from + i < d.landUses.length || line.some((v) => v !== ''));
+    const fill = (use: LandUseEntry, line: string[]) => line.reduce((u, value, j) => columns[at.column + j]?.set(u, value) ?? u, use);
+    const next = [...d.landUses];
+    lines.forEach((line, i) => { next[from + i] = fill(next[from + i] ?? newLandUse(), line); });
+    changeDevelopment(d.id, { landUses: next });
+    const [added, outside] = [next.length - d.landUses.length, lines.flatMap((line) => line.slice(columns.length - at.column)).filter((v) => v !== '').length];
+    const parts = [added > 0 && `${added} ${added === 1 ? 'row' : 'rows'} added to ${d.name.trim() || 'the development'}`, outside > 0 && `${outside} ${outside === 1 ? 'value' : 'values'} outside the table, not pasted`].filter(Boolean);
+    if (parts.length > 0) say(parts.join('. '));
+  };
   const copyDown = ({ row, column }: CellAt) => {
     const [above, here, c] = [rows[row - 1], rows[row], columns[column]];
     if (above && here && c) changeUses(new Map([[here.u.id, (u) => c.set(u, c.get(above.u))]]));
@@ -60,6 +70,7 @@ export function Trips({ study, results, plan, edit, go }: { study: Study; result
   const letter = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find((x) => !developments.some((d) => d.name === `Development ${x}`)) ?? '';
   // Empty cells show in the table. The list is for the rest.
   const errors = plan.tripErrors.filter((e) => !/missing|No development/.test(e));
+  const out = plan.developments.flatMap(({ entry: d, landUses }) => landUses.flatMap(({ entry: u, outside }) => (outside && !outside.confirmed ? [{ d, u, ...outside }] : [])));
 
   return (
     <main className="screen">
@@ -119,7 +130,7 @@ export function Trips({ study, results, plan, edit, go }: { study: Study; result
                       <tr key={u.id}>
                         {columns.map((c, column) => {
                           const value = c.get(u);
-                          const kind = [!c.text && 'num', column === 0 && on?.u === u && 'on', !c.optional && value.trim() === '' && 'bad', c.percent?.(u) && 'percent'].filter(Boolean).join(' ');
+                          const kind = [!c.text && 'num', column === 0 && on?.u === u && 'on', (c.optional ? false : c.title === 'Opens' ? yearOf(value) === null || out.some((o) => o.u === u) : (c.percent?.(u) ? percent : number)(value) === null) && 'bad', c.percent?.(u) && 'percent'].filter(Boolean).join(' ');
                           return (
                             <td key={c.title} className={kind}>
                               <input type="text" inputMode={c.text ? 'text' : 'decimal'} data-row={row} data-column={column} aria-label={`${u.name.trim() || `Row ${row + 1}`}, ${c.title}`}
@@ -137,7 +148,15 @@ export function Trips({ study, results, plan, edit, go }: { study: Study; result
             })}
           </table>
         </div>
-        {errors.length > 0 && <ul className="problems">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+        {errors.length + out.length > 0 && (
+          <ul className="problems">
+            {errors.map((e) => <li key={e}>{e}</li>)}
+            {out.map((o) => {
+              const text = `${o.d.name.trim() || 'Development'}, ${o.u.name.trim() || 'land use'}: ${o.text}`;
+              return <li key={o.u.id}><span className="grow">{text}</span><button type="button" aria-label={`Confirm: ${text}`} onClick={() => edit((s) => confirmOutside(s, o.u.id, o.signature))}>Confirm</button></li>;
+            })}
+          </ul>
+        )}
         <div className="row middle">
           {!developments.some((d) => d.kind === 'site') && <button type="button" className="primary" onClick={() => addDevelopment(newDevelopment('site', PROPOSED), true)}>Add proposed development</button>}
           <button type="button" onClick={() => addDevelopment(newDevelopment('other', `Development ${letter}`.trim()))}>Add development</button>
@@ -161,7 +180,7 @@ function Sums({ result, periods, capture }: { result: DevelopmentResult; periods
     const [enter, exit, r] = [number(typed.in), number(typed.out), reduced[p.id] ?? null];
     // What is typed after reductions leaves out the pass-by cars that also use the driveway.
     const driveway = (value: number | null) => (value === null || !r ? null : entry.net ? value + r.passByCars : value);
-    const taken = (value: number | null, percent: string) => (entry.net ? 0 : value === null || number(percent) === null ? null : (value * number(percent)!) / 100);
+    const taken = (value: number | null, share: string) => (entry.net ? 0 : value === null || percent(share) === null ? null : (value * percent(share)!) / 100);
     return { in: driveway(enter), out: driveway(exit), passBy: r?.passByCars, newIn: r?.newTrips.in, newOut: r?.newTrips.out, lessIn: taken(enter, typed.captureIn), lessOut: taken(exit, typed.captureOut) };
   });
   const line = (name: string, cells: (u: ReturnType<typeof of>) => [number | null, number | null, string], sign = '') => (

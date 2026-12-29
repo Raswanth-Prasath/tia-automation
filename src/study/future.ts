@@ -58,7 +58,14 @@ export interface Future {
 /** A difference is shown for a check when it is over both limits. */
 export const GAP_LIMIT = { percent: 10, vehicles: 50 } as const;
 
-export const number = (text: string): number | null => (/^\s*-?(\d+(\.\d*)?|\.\d+)\s*$/.test(text) ? Number(text) : null);
+export function number(text: string): number | null {
+  const plain = text.trim().replace(/^-?\d{1,3}(,\d{3})+(?=\.|$)/, (n) => n.replaceAll(',', ''));
+  return /^-?(\d+(\.\d*)?|\.\d+)$/.test(plain) ? Number(plain) : null;
+}
+/** A percent as typed, with or without its sign. */
+export const percent = (text: string): number | null => number(text.replace(/\s*%\s*$/, ''));
+/** What to say about a box that has no number in it. */
+export const unread = (what: string, text: string): string => (text.trim() === '' ? `${what} missing` : `${what}: "${text.trim()}" is not a number`);
 export const yearOf = (text: string): number | null => (/^\s*[12]\d{3}\s*$/.test(text) ? Number(text) : null);
 
 /** The settings for PHF and heavy vehicles, or null when one can't be read. */
@@ -66,7 +73,7 @@ export const yearOf = (text: string): number | null => (/^\s*[12]\d{3}\s*$/.test
 export const isWholePercent = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= 100;
 
 export function readSettings(study: Study) {
-  const [cutoff, defaultTruckPercent] = [number(study.cutoff), number(study.defaultTruckPercent)];
+  const [cutoff, defaultTruckPercent] = [number(study.cutoff), percent(study.defaultTruckPercent)];
   if (cutoff === null || cutoff < 0 || defaultTruckPercent === null || !isWholePercent(defaultTruckPercent)) return null;
   return { cutoff, defaultTruckPercent, phfMethod: study.phfMethod };
 }
@@ -200,14 +207,14 @@ function findYear(
   else if (twice) errors.push('year entered twice');
   else if (countYear !== null && typed < countYear) errors.push(`year must not be before ${countYear}`);
 
-  const percent = number(entry.rate);
-  if (percent === null) errors.push('growth rate missing');
+  const rate = percent(entry.rate);
+  if (rate === null) errors.push(unread('growth rate', entry.rate));
   const factorBy = (method: Growth['method']): number | null => {
-    if (year === null || countYear === null || percent === null) return null;
+    if (year === null || countYear === null || rate === null) return null;
     try {
-      return growthFactor({ from: countYear, to: year, rate: percent / 100, method });
+      return growthFactor({ from: countYear, to: year, rate: rate / 100, method });
     } catch (error) {
-      if (method === entry.method) errors.push(Math.abs(percent) >= 100 ? 'growth rate must be under 100%' : (error as Error).message);
+      if (method === entry.method) errors.push(Math.abs(rate) >= 100 ? 'growth rate must be under 100%' : (error as Error).message);
       return null;
     }
   };
@@ -232,6 +239,6 @@ function findYear(
     }];
   });
   // The years come from Scope, and changing one there doesn't change the rate that was confirmed.
-  const signature = JSON.stringify([percent, entry.method]);
+  const signature = JSON.stringify([rate, entry.method]);
   return { entry, year, factors, factor, totals, errors, signature, confirmed: factor !== null && entry.confirmed === signature };
 }

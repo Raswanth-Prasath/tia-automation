@@ -1,5 +1,6 @@
 import { type DragEvent, type ReactNode, useRef, useState } from 'react';
 import { type Issue, type Step, STEPS } from '../study/scenarios.ts';
+import { saveStudy, type Study } from '../study/study.ts';
 import type { Go } from './place.ts';
 
 export const Tick = () => (
@@ -67,6 +68,9 @@ export function download(name: string, content: BlobPart, type: string): void {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+export const downloadStudy = (study: Study): void =>
+  download(`${study.name.trim().replace(/[\\/:*?"<>|]/g, '-') || 'Study'}.tia`, saveStudy(study), 'application/json');
 
 const ORDER = Object.keys(STEPS) as Step[];
 

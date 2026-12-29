@@ -32,7 +32,7 @@ nav .step[aria-current] { background: var(--page); border-left-color: var(--blue
 nav .no { width: 16px; }
 nav .sub { min-height: var(--height-row); padding-left: calc(2 * var(--space-24) - var(--line-selected)); font-weight: 400; white-space: pre; }
 nav .sub[aria-pressed='true'] { background: var(--ready-back); color: var(--ready); font-weight: 600; }
-nav .count { min-width: 24px; padding: 0 var(--space-4); border-radius: var(--corner-round); background: var(--missing-back); color: var(--missing); font-size: var(--text-note); font-weight: 600; text-align: center; }
+nav .count, .segments .count { min-width: 24px; padding: 0 var(--space-4); border-radius: var(--corner-round); background: var(--missing-back); color: var(--missing); font-size: var(--text-note); font-weight: 600; text-align: center; }
 nav .tick { width: 24px; display: flex; justify-content: center; color: var(--blue); } nav .note { font-size: var(--text-note); font-weight: 400; color: var(--muted); }
 .message { position: sticky; bottom: 0; z-index: 5; } .message:not(:empty) { background: var(--ready-back); color: var(--ready); font-weight: 500; padding: var(--space-4) var(--space-24); }
 
@@ -87,7 +87,7 @@ aside { flex: 1 1 320px; max-width: 420px; min-width: 0; border-left: var(--line
 
 .segments { display: flex; flex-wrap: wrap; max-width: 100%; border: var(--line) solid var(--box-line); border-radius: var(--corner); overflow: hidden; }
 .segments button { flex: 1 0 auto; min-width: 60px; min-height: calc(var(--height-control) - 2 * var(--line)); padding: 0 var(--space-12); border: 0; border-radius: 0; white-space: pre; }
-.segments button[aria-pressed='true'] { background: var(--ink); color: var(--page); } .segments .chip { padding: 0 var(--space-8); margin-left: var(--space-4); }
+.segments button[aria-pressed='true'] { background: var(--ink); color: var(--page); } .segments .count { display: inline-block; margin-left: var(--space-4); } .segments .chip { padding: 0 var(--space-8); margin-left: var(--space-4); }
 
 .file + .file { border-top: var(--line) solid var(--table-line); }
 .filehead { display: flex; align-items: center; } .filehead.open { background: var(--ready-back); }

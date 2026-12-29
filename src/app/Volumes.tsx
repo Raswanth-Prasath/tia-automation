@@ -6,7 +6,7 @@ import type { Study } from '../study/study.ts';
 import type { Volumes as VolumeTable } from '../volumes/volumes.ts';
 import { ANGLE, ARROW, ARROWS, Signal, Stop } from './arrows.tsx';
 import { Lanes } from './Lanes.tsx';
-import { type MapView, NetworkMap, type Point } from './NetworkMap.tsx';
+import { type MapView, NetworkMap, type Point, useMapHeight } from './NetworkMap.tsx';
 import { Check, Issues, Segments, Title } from './parts.tsx';
 import type { Go } from './place.ts';
 
@@ -56,6 +56,7 @@ export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
   const [movement, setMovement] = useState('');
   const [focus, setFocus] = useState<number>();
   const [off, setOff] = useState<string[]>([]);
+  const height = useMapHeight(view === 'map' ? 260 : 540, 260, view === 'map' ? 900 : 440);
   const names = [...new Set(scenarios.map((s) => s.scenario.name))];
   const picked = names.includes(name) ? name : names.at(-1);
   const here = scenarios.filter((s) => s.scenario.name === picked);
@@ -136,7 +137,7 @@ export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
         </Title>
         {view === 'table' ? tools(null) : (
           <div className="overmap">
-            <NetworkMap network={network} height={view === 'map' ? 640 : 440} margin={34 * shown.length + 50} focus={focus} label={`Volumes, ${picked}`} head={tools}>
+            <NetworkMap network={network} height={height} margin={34 * shown.length + 50} focus={focus ?? Number(at?.id)} label={`Volumes, ${picked}`} head={tools}>
               {(map) => <MapVolumes {...{ map, area, listOf, shown, movement }} scenarios={here} node={at?.id ?? ''}
                 pick={(n, m) => { setNode(n); setMovement(m); }} />}
             </NetworkMap>

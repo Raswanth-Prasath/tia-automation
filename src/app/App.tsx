@@ -2,14 +2,14 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { calculate } from '../study/results.ts';
 import { findFiles, findPlan, findScenarios, type Issue } from '../study/scenarios.ts';
 import { findScope } from '../study/scope.ts';
-import { openStudy, saveStudy } from '../study/study.ts';
+import { openStudy } from '../study/study.ts';
 import { findToDo } from '../study/todo.ts';
 import { Counts } from './Counts.tsx';
 import { Distribution } from './Distribution.tsx';
 import { Export } from './Export.tsx';
 import { Growth } from './Growth.tsx';
 import { type Go, NO_PLACE, type Place } from './place.ts';
-import { download } from './parts.tsx';
+import { downloadStudy } from './parts.tsx';
 import { findReports } from '../study/reports.ts';
 import { Results } from './Results.tsx';
 import { Scope } from './Scope.tsx';
@@ -35,16 +35,18 @@ export function App() {
     const scenarios = findScenarios(settled.study, settled.results, settled.plan);
     const files = findFiles(settled.study, settled.results, settled.plan, scenarios);
     const reports = findReports(settled.study, settled.results, settled.plan, scenarios, files);
-    return { ...settled, scenarios, files, reports, toDo: findToDo(settled.study, settled.results, settled.plan, settled.scope, scenarios, reports) };
+    return { ...settled, scenarios, files, reports, toDo: findToDo(settled.study, settled.results, settled.plan, settled.scope, scenarios, files, reports) };
   }, [settled]);
+  const saving = useRef(() => {});
   const openInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || (key !== 'z' && key !== 'y')) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || !['z', 'y', 's'].includes(key)) return;
       e.preventDefault();
-      if (key === 'y' || e.shiftKey) redo();
+      if (key === 's') saving.current();
+      else if (key === 'y' || e.shiftKey) redo();
       else undo();
     };
     window.addEventListener('keydown', onKey);
@@ -60,14 +62,15 @@ export function App() {
 
   const go: Go = (screen, at) => {
     // A step with several screens opens on its first one, unless it is told which.
-    setPlace((p) => ({ ...p, cell: null, lanes: false, ...(screen === 'counts' ? { node: null } : {}), ...at, screen }));
+    setPlace((p) => ({ ...p, cell: null, lanes: false, tab: null, ...(screen === 'counts' ? { node: null } : {}), ...at, screen }));
     setMessage('');
     window.scrollTo(0, 0);
   };
   const save = () => {
-    download(`${study.name.trim().replace(/[\\/:*?"<>|]/g, '-') || 'Study'}.tia`, saveStudy(study), 'application/json');
+    downloadStudy(study);
     markSaved(study);
   };
+  saving.current = save;
   const load = async (file: File | undefined) => {
     if (!file) return;
     if (unsaved && !window.confirm('The open study has unsaved changes. Open another study without saving?')) return;
@@ -84,8 +87,11 @@ export function App() {
     }
   };
 
-  const goTo = ({ step, node }: Issue, period: string) => go(step, node === undefined ? undefined : { node, period });
   const { scenarios, files, reports, toDo } = outcome;
+  const goTo = ({ step, text, node }: Issue, period: string) => {
+    const at = toDo.find((t) => t.key === text);
+    go(step, { ...(node === undefined ? {} : { node, period }), ...(at?.development ? { development: at.development } : {}), tab: at?.tab ?? null });
+  };
   const { screen } = place;
   const common = { study, results, edit, go };
 
@@ -106,12 +112,12 @@ export function App() {
       <div className="shell">
         <Sidebar {...{ study, results, scope, toDo, place, go }} resultsRead={reports.nodes.length > 0 && reports.nodes.every((n) => n.method !== null)} />
         {screen === 'todo' ? <ToDo outcome={outcome} edit={edit} go={go} />
-          : screen === 'trips' ? <Trips {...common} plan={plan} />
+          : screen === 'trips' ? <Trips {...common} plan={plan} say={setMessage} />
             : screen === 'scope' ? <Scope {...common} scope={scope} say={setMessage} />
               : screen === 'setup' ? <Setup {...common} say={setMessage} />
                 : screen === 'counts' ? <Counts {...common} files={files} place={place} setPlace={setPlace} say={setMessage} />
                   : screen === 'growth' ? <Growth {...common} />
-                    : screen === 'distribution' ? <Distribution key={place.development} {...common} plan={plan} picked={place.development} />
+                    : screen === 'distribution' ? <Distribution key={`${place.development} ${place.tab}`} {...common} plan={plan} picked={place.development} start={place.tab ?? 'roads'} say={setMessage} />
                       : screen === 'volumes' ? <Volumes study={outcome.study} lanes={place.lanes} results={outcome.results} plan={outcome.plan} scenarios={scenarios} goTo={goTo} go={go} />
                         : screen === 'export' ? <Export {...common} outcome={outcome} goTo={goTo} />
                           : <Results {...common} outcome={outcome} say={setMessage} />}

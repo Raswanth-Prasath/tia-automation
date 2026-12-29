@@ -18,9 +18,11 @@ export interface Place {
   lanes: boolean;
   /** The development on Trip distribution. */
   development: string | null;
+  /** The tab on Trip distribution. */
+  tab: 'roads' | 'passBy' | 'closed' | null;
 }
 
-export const NO_PLACE: Place = { screen: 'trips', node: null, period: null, sheet: 'Vehicles', cell: null, lanes: false, development: null };
+export const NO_PLACE: Place = { screen: 'trips', node: null, period: null, sheet: 'Vehicles', cell: null, lanes: false, development: null, tab: null };
 
 export type Go = (screen: Place['screen'], at?: Partial<Omit<Place, 'screen'>>) => void;
 

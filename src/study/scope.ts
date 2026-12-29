@@ -1,5 +1,5 @@
 import type { Network } from '../synchro/network.ts';
-import { number, yearOf } from './future.ts';
+import { datedYears, number, yearOf } from './future.ts';
 import { nodeName, type Results } from './results.ts';
 import type { Agency, FutureYear, Study } from './study.ts';
 import type { DevelopmentResult } from './trips.ts';
@@ -24,6 +24,14 @@ export interface Scope {
   agreed: boolean;
   signature: string;
   errors: string[];
+  /** Counted intersections that are not in the study. */
+  notInScope: number[];
+  /** By id of a new intersection: its node in one of the Synchro files, or null. */
+  newNodes: Map<string, number | null>;
+  /** The nodes that only the future networks have. */
+  added: { node: number; name: string }[];
+  /** The years of the count dates, when the count year is another one. */
+  otherDates: number[];
 }
 
 export const intersectionsOf = (network: Network | null): number[] => [...new Set(network?.movements.map((m) => m.node))].sort((a, b) => a - b);
@@ -73,6 +81,18 @@ export function findScope(study: Study, results: Results, developments: Developm
     if (t.name.trim() === '') errors.push('Intersection name missing');
     else if (network && t.counted) errors.push(`${t.name.trim()} not found in ${file}`);
   }
+  const known = new Set(nodes);
+  const added = [...results.networks.values()].flatMap((n) => intersectionsOf(n).filter((node) => !known.has(node) && known.add(node)).map((node) => ({ node, name: nodeName(n, node) })));
+  const newNodes = new Map(study.typedIntersections.filter((t) => !t.counted).map((t) => {
+    const same = added.filter((a) => (t.node ? String(a.node) === t.node : sameName(a.name, t.name)));
+    return [t.id, same.length === 1 ? same[0]!.node : null] as const;
+  }));
+  if (study.networks.length > 0) {
+    for (const t of study.typedIntersections) if (!t.counted && t.name.trim() !== '' && newNodes.get(t.id) === null) errors.push(`${t.name.trim()} not found in any Synchro file`);
+  }
+  // Without any intersection the engineer hasn't used Scope yet.
+  const notInScope = network && study.scopeNodes.length + study.typedIntersections.length > 0 ? results.nodes.filter((n) => !picked.includes(n)) : [];
+  const dated = datedYears(results);
   if (limitsIncomplete) errors.push('Agency limits incomplete');
   if (agency.basis === 'day' && agency.limits.length > 0 && trips.daily === null) errors.push('Daily trips missing');
 
@@ -86,7 +106,8 @@ export function findScope(study: Study, results: Results, developments: Developm
       ...picked.map((node) => ({ key: String(node), node: String(node), name: nodeName(network, node), counted: true })),
       ...study.typedIntersections.map((t) => ({ key: t.id, node: null, name: t.name.trim(), counted: t.counted })),
     ],
-    agreed: study.scopeAgreed === signature, signature, errors: [...new Set(errors)],
+    agreed: study.scopeAgreed === signature, signature, errors: [...new Set(errors)], notInScope, newNodes, added,
+    otherDates: study.countYear !== null && results.future.countYear !== null && dated.some((y) => y !== results.future.countYear) ? dated : [],
   };
 }
 

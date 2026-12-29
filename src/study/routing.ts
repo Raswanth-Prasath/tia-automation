@@ -3,7 +3,7 @@ import { findPaths, type MatchedIntersection, type NetworkPath, studyMovements }
 import { type Distribution, movementShares, type MovementShares, type Route } from '../volumes/distribution.ts';
 import type { MovementRef } from '../volumes/volumes.ts';
 import type { Area, AreaNetwork } from './area.ts';
-import { number } from './future.ts';
+import { percent, unread } from './future.ts';
 import type { DevelopmentEntry, RestrictionEntry, RouteEntry, Study } from './study.ts';
 import type { Results } from './results.ts';
 
@@ -87,8 +87,18 @@ const matched = ({ intersections, matches }: AreaNetwork): MatchedIntersection[]
   intersections.map((i) => ({ id: i.id, movements: i.movements, ...matches[i.id]! }));
 
 const percentOf = (text: string | undefined): number | null => {
-  const value = number(text ?? '');
+  const value = percent(text ?? '');
   return value !== null && value >= 0 && value <= 100 ? value : null;
+};
+
+/** The tab of Trip distribution where an error is corrected. */
+export const tabOf = (error: string): 'roads' | 'passBy' | 'closed' =>
+  (/^Closed turn/.test(error) ? 'closed' : /^(.*: )?(Pass-by|A pass-by) (direction|N|S|E|W)/.test(error) ? 'passBy' : 'roads');
+
+/** The percentages by road as they are now, to see later whether the routes made from them are still right. */
+export const sharesOf = (d: DevelopmentEntry): string => {
+  const typed = (values: Record<string, string>) => Object.entries(values).filter(([, v]) => v.trim() !== '').sort(([a], [b]) => Number(a) - Number(b));
+  return JSON.stringify([typed(d.gateways), typed(d.driveways), d.outside.trim()]);
 };
 
 /** The typed percentages that are not empty. */
@@ -146,7 +156,7 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
   } else {
     for (const entry of development.routes) {
       const percent = percentOf(entry.share);
-      if (percent === null) errors.push(`Route from ${name(entry.nodes[0] ?? '')}: share missing`);
+      if (percent === null) errors.push(`Route from ${name(entry.nodes[0] ?? '')}: ${unread('share', entry.share)}`);
       else add(entry, entry.kind, entry.nodes, percent / 100);
     }
     for (const kind of ['in', 'out'] as const) {
