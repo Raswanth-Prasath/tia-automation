@@ -124,6 +124,8 @@ export interface DevelopmentEntry {
   passBy: Record<string, string>;
   /** The percentages by road that the drawn routes stand for, from when the engineer last left the routes. */
   routesFrom?: string;
+  /** The routes that start or end on the road between two intersections, as they were when the engineer confirmed them. */
+  roadEndsConfirmed?: string;
 }
 
 /** A turn that is blocked in Build. Its cars make a U-turn at another intersection instead. */

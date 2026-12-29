@@ -86,7 +86,7 @@ h3 { font-size: 10pt; margin: 10pt 0 4pt; break-after: avoid; }
 h2 + p { break-after: avoid; }
 p, ul { margin: 0 0 6pt; } ul { padding-left: 14pt; }
 section { break-inside: avoid-page; } section.long { break-inside: auto; }
-table { width: 100%; border-collapse: collapse; margin: 0 0 8pt; font-size: ${orientation === 'portrait' ? '7' : '8'}pt; font-variant-numeric: tabular-nums; }
+table { width: calc(100% - 1pt); border-collapse: collapse; margin: 0 0 8pt; font-size: ${orientation === 'portrait' ? '7' : '8'}pt; font-variant-numeric: tabular-nums; }
 thead { display: table-header-group; } tr { break-inside: avoid; }
 th, td { border: 0.5pt solid #999; padding: 1.5pt 3pt; text-align: right; }
 th.text, td.text, tbody th { text-align: left; font-weight: normal; }
@@ -297,7 +297,7 @@ function distribution({ study, plan }: ReportInput): string {
 }
 
 function volumes({ plan, scenarios, files, results }: ReportInput): string {
-  const text = paragraph('No Build = existing + growth + other developments. Build = No Build + site in + site out + pass-by + closed turns. At an intersection without a count, the through volume comes from the next intersection on the road. The last rows of each scenario are what its Synchro file holds.');
+  const text = paragraph('No Build = existing + growth + other developments. Build = No Build + site in + site out + pass-by + closed turns. At an intersection without a count, the through volume comes from the next intersection on the road. The last rows of each scenario are what its Synchro file holds. PHF, heavy vehicle % and pedestrians are printed for the first scenario, and again only where they change.');
   const ids = plan.area.intersections;
   return text + results.periods.map((period) => ids.map((i) => {
     const title = `${i.id} ${intersectionName(results, plan, i.id)}, ${period.name}`;

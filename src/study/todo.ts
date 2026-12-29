@@ -172,6 +172,13 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
   }
   for (const e of future.errors) if (e === 'No future year') add('scope', e); else add('growth', e);
 
+  for (const { development: d, roadEnds } of plan.routing) {
+    if (roadEnds.confirmed) continue;
+    add('distribution', `${d.name.trim() || 'Development'}: routes start or end at intersection ${roadEnds.nodes.join(', ')}. Trips are not counted past it`, {
+      development: d.id,
+      fix: { kind: 'confirm', note: 'The site has an access on the road there', set: (s) => ({ ...s, developments: s.developments.map((x) => (x.id === d.id ? { ...x, roadEndsConfirmed: roadEnds.signature } : x)) }) },
+    });
+  }
   for (const r of plan.routing) for (const e of r.errors) add('distribution', `${r.development.name.trim() || 'Development'}: ${e}`, { development: r.development.id, tab: tabOf(e) });
   for (const e of plan.routeErrors) add('distribution', e, { tab: tabOf(e) });
   // These intersections are in no file, so trips that pass them would be lost without a sign.

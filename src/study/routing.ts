@@ -34,6 +34,8 @@ export interface DevelopmentRoutes {
   /** Null while there are errors. */
   shares: MovementShares | null;
   errors: string[];
+  /** Drawn routes that start or end at an intersection. Right for an access on the road there, but a forgotten last pick looks the same. */
+  roadEnds: { nodes: number[]; signature: string; confirmed: boolean };
 }
 
 const COMPASS = ['east', 'northeast', 'north', 'northwest', 'west', 'southwest', 'south', 'southeast'];
@@ -218,7 +220,14 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
   const unique = [...new Set(errors)];
   const shares = unique.length === 0 ? movementShares(distribution) : null;
   if (shares) unique.push(...lostTrips(shares, here, routes));
-  return { development, routes, passByDirections, distribution, shares: unique.length === 0 ? shares : null, errors: unique };
+  const isInner = (node: number | undefined): node is number => study.some((i) => i.node === node);
+  const open = routes.filter((r) => r.entry !== null).flatMap((r) => [r.nodes[0], r.nodes.at(-1)].filter(isInner));
+  const nodes = [...new Set(open)].sort((a, b) => a - b);
+  const signature = JSON.stringify(routes.filter((r) => r.entry !== null && [r.nodes[0], r.nodes.at(-1)].some(isInner)).map((r) => [r.kind, r.nodes]));
+  return {
+    development, routes, passByDirections, distribution, shares: unique.length === 0 ? shares : null, errors: unique,
+    roadEnds: { nodes, signature, confirmed: nodes.length === 0 || development.roadEndsConfirmed === signature },
+  };
 }
 
 /**

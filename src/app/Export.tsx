@@ -136,7 +136,14 @@ function print(html: string): void {
   frame.title = 'Calculation report';
   frame.className = 'printed';
   frame.srcdoc = html;
-  frame.onload = () => { frame.contentWindow!.focus(); frame.contentWindow!.print(); };
+  frame.onload = () => {
+    // The print window suggests the title of the tool's own page as the file name.
+    const own = document.title;
+    document.title = frame.contentDocument!.title;
+    frame.contentWindow!.addEventListener('afterprint', () => { document.title = own; }, { once: true });
+    frame.contentWindow!.focus();
+    frame.contentWindow!.print();
+  };
   document.body.append(frame);
 }
 

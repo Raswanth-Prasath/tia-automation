@@ -89,6 +89,14 @@ describe('trips between two intersections', () => {
     expect(drawn([101, 1, 3, 107]).errors).toEqual([]);
     expect(drawn([101, 1, 3]).errors).toEqual([]);
   });
+  it('need a confirmation where a route ends on the road, until the route changes', () => {
+    expect(drawn([101, 1, 3, 107]).roadEnds).toMatchObject({ nodes: [], confirmed: true });
+    const { roadEnds, development } = drawn([101, 1, 3]);
+    expect(roadEnds).toMatchObject({ nodes: [3], confirmed: false });
+    const again = (nodes: number[]) => run({ developments: [{ ...development, roadEndsConfirmed: roadEnds.signature, routes: development.routes.map((r) => ({ ...r, nodes: r.kind === 'in' ? nodes : [...nodes].reverse() })) }] });
+    expect(again([101, 1, 3]).plan.routing[0]!.roadEnds.confirmed).toBe(true);
+    expect(again([101, 1]).plan.routing[0]!.roadEnds.confirmed).toBe(false);
+  });
 });
 
 describe('the checks of a scenario', () => {

@@ -80,9 +80,17 @@ describe('results from Synchro', () => {
 
   it('list the turn lanes with their queue and storage', () => {
     const { lanes } = read(reports());
-    expect(lanes.filter((l) => l.node === 1).map((l) => [l.name, l.storage]).sort()).toEqual([['EBL', 150], ['NBL', 150], ['SBL', 150], ['WBL', 150]]);
+    expect(lanes.filter((l) => l.node === 1).map((l) => [l.name, l.storage[keyOf('no build')]]).sort()).toEqual([['EBL', 150], ['NBL', 150], ['SBL', 150], ['WBL', 150]]);
     const volume = 1.2 * 116;
     expect(lanes.find((l) => l.key === '1 EBL')!.queues[keyOf('no build')]).toBe(Math.round(volume));
+  });
+
+  it('use the storage of the report where a bay got longer since the network was saved', () => {
+    const longer = reports().map((r) => (r.name.startsWith('2040 Build') ? { ...r, text: r.text.replace(/^(Turn Bay Length \(ft\).*)$/gm, (row) => row.replace(/150/g, '200')) } : r));
+    const { lanes, notes } = read(longer);
+    const lane = lanes.find((l) => l.key === '1 EBL')!;
+    expect([lane.storage[keyOf('no build')], lane.storage[keyOf('build')]]).toEqual([150, 200]);
+    expect(notes).toContainEqual({ text: 'EBL storage is 200 ft in the report and 150 ft in the network file. The report is used', where: '2040 Build, AM, intersection 1' });
   });
 
   it('take the worst approach of a two-way stop', () => {
