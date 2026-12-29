@@ -18,19 +18,25 @@ const check = (changes: Partial<TripInput>, inbound: number, outbound: number, c
 };
 
 describe('reduceTrips', () => {
-  it('takes internal capture first, then pass-by', () => check({}, 120, 96, 27));
+  it('takes internal capture first, then pass-by', () => check({}, 123, 93, 27));
 
-  it('can take both off the total', () => check({ order: 'both off total' }, 110, 88, 36));
+  it('can take both off the total', () => check({ order: 'both off total' }, 114, 84, 36));
 
   it('gives the same answer whatever the source already took off', () => {
     const removed = (internal: boolean, passBy: boolean) => ({ alreadyRemoved: { internal, passBy } });
-    check({ in: 150, out: 120, ...removed(true, false) }, 120, 96, 27);
-    check({ in: 160, out: 128, ...removed(false, true) }, 120, 96, 27);
-    check({ in: 120, out: 96, ...removed(true, true) }, 120, 96, 27);
+    check({ in: 150, out: 120, ...removed(true, false) }, 123, 93, 27);
+    check({ in: 164, out: 124, ...removed(false, true) }, 123, 93, 27);
+    check({ in: 123, out: 93, ...removed(true, true) }, 123, 93, 27);
     const both = { order: 'both off total' as const };
-    check({ in: 150, out: 120, ...both, ...removed(true, false) }, 110, 88, 36);
-    check({ in: 160, out: 128, ...both, ...removed(false, true) }, 110, 88, 36);
-    check({ in: 110, out: 88, ...both, ...removed(true, true) }, 110, 88, 36);
+    check({ in: 150, out: 120, ...both, ...removed(true, false) }, 114, 84, 36);
+    check({ in: 164, out: 124, ...both, ...removed(false, true) }, 114, 84, 36);
+    check({ in: 114, out: 84, ...both, ...removed(true, true) }, 114, 84, 36);
+  });
+
+  it('takes the same number of pass-by cars off each direction, so the driveway keeps its trips', () => {
+    check({ in: 200, out: 100, internal: { in: 0, out: 0 }, passBy: 0.4 }, 140, 40, 60);
+    check({ in: 100, out: 200, internal: { in: 0.2, out: 0.1 }, passBy: 0.5 }, 15, 115, 65);
+    expect(() => reduceTrips({ ...trips, in: 200, out: 20, internal: { in: 0, out: 0 }, passBy: 0.4 })).toThrow('There are 44 pass-by cars but only 20 external trips one way');
   });
 
   it('allows a different internal capture for in and out', () =>

@@ -88,6 +88,10 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
     });
   }
   for (const e of results.setupErrors) add('setup', e);
+  const { uncounted } = plan;
+  if (!uncounted.confirmed) {
+    add('setup', uncounted.text, { title: 'No count, but in the Existing network', fix: { kind: 'confirm', note: 'New, so its turns start at 0. If it is open today, add its count', set: (s) => ({ ...s, uncountedConfirmed: uncounted.signature }) } });
+  }
 
   for (const f of study.networks) for (const e of results.networks.get(f.id)?.problems ?? []) add('setup', `${f.name}: ${e.message} (line ${e.line})`, { title: e.message, where: `${f.name}, line ${e.line}` });
 
@@ -168,6 +172,13 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
   }
   for (const e of future.errors) if (e === 'No future year') add('scope', e); else add('growth', e);
 
+  for (const { development: d, roadEnds } of plan.routing) {
+    if (roadEnds.confirmed) continue;
+    add('distribution', `${d.name.trim() || 'Development'}: routes start or end at intersection ${roadEnds.nodes.join(', ')}. Trips are not counted past it`, {
+      development: d.id,
+      fix: { kind: 'confirm', note: 'The site has an access on the road there', set: (s) => ({ ...s, developments: s.developments.map((x) => (x.id === d.id ? { ...x, roadEndsConfirmed: roadEnds.signature } : x)) }) },
+    });
+  }
   for (const r of plan.routing) for (const e of r.errors) add('distribution', `${r.development.name.trim() || 'Development'}: ${e}`, { development: r.development.id, tab: tabOf(e) });
   for (const e of plan.routeErrors) add('distribution', e, { tab: tabOf(e) });
   // These intersections are in no file, so trips that pass them would be lost without a sign.

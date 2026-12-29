@@ -41,22 +41,29 @@ const table = readTripTable([
       row('905', ['linear', 0.6, -18, 0.9]),
       row('905', [], { 'Trip Type': 'Truck' }),
       row('021', []),
+      row('906', ['linear', 0.4, 20, 0.3], { 'No. of Studies': 20 }),
+      row('907', ['linear', 0.4, 20, 0.3], { 'No. of Studies': 19 }),
+      row('908', [], { 'No. of Studies': 40 }),
     ],
   },
 ]);
 const run = (code: number, size: number | undefined, how: Partial<TripMethod> = {}, where: Partial<TripDataChoice> = {}) => {
   const choice = { code, setting: 'Rural', subcategory: 'All Sites', unit: 'Rooms', periodCode: 'TASIDE', ...where };
-  const result = generateTrips(table, choice, size, { lowestR2: 0.75, ...how });
+  const result = generateTrips(table, choice, size, { lowestR2: 0.75, enoughStudies: 20, ...how });
   return result.found ? [result.method, result.trips.total, result.trips.in, result.trips.out, ...result.flags] : result.reason;
 };
 
 describe('generateTrips', () => {
-  it('uses a fitted curve only when its R² is high enough', () => {
+  it('uses a fitted curve when its R² is high enough or it has enough studies', () => {
     expect(table.problems).toEqual([]);
     expect(run(901, 100)).toEqual(['fitted curve', 60, 18, 42]);
     expect(run(902, 100)).toEqual(['fitted curve', 70, 21, 49]); // e^(0.9 ln 100 + 0.1) = 69.73
     expect(run(903, 100)).toEqual(['average rate', 50, 15, 35]);
     expect(run(903, 100, { lowestR2: 0.7 })).toEqual(['fitted curve', 60, 18, 42]);
+    expect(run(906, 100)).toEqual(['fitted curve', 60, 18, 42]);
+    expect(run(907, 100)).toEqual(['average rate', 50, 15, 35]);
+    expect(run(908, 100)).toEqual(['average rate', 50, 15, 35]);
+    expect(run(906, 100, { use: 'average rate' })).toEqual(['average rate', 50, 15, 35]);
   });
 
   it('lets the engineer pick the method and the entering share', () => {

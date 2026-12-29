@@ -124,9 +124,11 @@ export function readTripTable(sheets: readonly Sheet[]): TripTable {
 }
 
 export interface TripMethod {
-  /** The fitted curve is used when its R² is at least this. */
+  /** The fitted curve is used when its R² is at least this, or when it has enough studies. */
   lowestR2: number;
-  /** The engineer's own choice, whatever the R² is. */
+  /** This many studies are enough for the fitted curve, whatever its R² is. */
+  enoughStudies: number;
+  /** The engineer's own choice, whatever the R² and the number of studies are. */
   use?: 'fitted curve' | 'average rate';
   /** The engineer's own share of trips that enter. Needed when ITE gives none. */
   entering?: number;
@@ -138,6 +140,8 @@ export type GeneratedTrips =
       found: true;
       trips: InOut & { total: number };
       method: 'fitted curve' | 'average rate';
+      /** The share of trips that enter, ITE's or the engineer's. */
+      entering: number;
       dataSet: TripDataSet;
       /** Things to check. They do not change the trips. */
       flags: string[];
@@ -162,7 +166,7 @@ export function generateTrips(table: TripTable, choice: TripDataChoice, size: nu
   const { curve, averageRate } = dataSet;
 
   if (how.use === 'fitted curve' && !curve) return none(`ITE gives no fitted curve for land use ${choice.code}`);
-  const method = how.use ?? (curve && curve.r2 >= how.lowestR2 ? 'fitted curve' : 'average rate');
+  const method = how.use ?? (curve && (curve.r2 >= how.lowestR2 || dataSet.studies >= how.enoughStudies) ? 'fitted curve' : 'average rate');
   let exact = averageRate * size;
   if (method === 'fitted curve') {
     const { form, a, b } = curve!;
@@ -182,5 +186,5 @@ export function generateTrips(table: TripTable, choice: TripDataChoice, size: nu
   if (studies < 3) flags.push(`Only ${studies} ${studies === 1 ? 'study' : 'studies'}`);
   const total = round(exact);
   const inbound = round(total * entering);
-  return { found: true, trips: { total, in: inbound, out: total - inbound }, method, dataSet, flags };
+  return { found: true, trips: { total, in: inbound, out: total - inbound }, method, entering, dataSet, flags };
 }

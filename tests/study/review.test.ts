@@ -38,6 +38,12 @@ describe('an hour that was left out of the peak hour search', () => {
     expect(results.slots.get('2|am')!.errors).toEqual([]);
     expect(files.every((f) => f.signature === '')).toBe(true);
   });
+  it('stops the files when there are more trucks than vehicles, without an error in the app', () => {
+    const few = without((rows) => { rows[5]![3] = 0; return rows; });
+    const { results, files } = run({ countFiles: [few] });
+    expect(results.slots.get('1|am')!.errors.length).toBeGreaterThan(0);
+    expect(files.every((f) => f.signature === '')).toBe(true);
+  });
   it('stops the files when an intersection was counted for a shorter time', () => {
     // Node 2 stops at 8:45.
     const short = without((rows) => rows.slice(0, -1));

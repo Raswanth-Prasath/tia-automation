@@ -53,7 +53,7 @@ describe('readTripDatabase', () => {
       ],
     });
     const choice = { code: 901, setting: 'Rural', subcategory: 'All Sites', unit: 'Rooms', periodCode: 'TASIDE' };
-    expect(generateTrips(table, choice, 100, { lowestR2: 0.75 })).toMatchObject({ trips: { total: 60, in: 18, out: 42 } });
+    expect(generateTrips(table, choice, 100, { lowestR2: 0.75, enoughStudies: 20 })).toMatchObject({ trips: { total: 60, in: 18, out: 42 } });
   });
 
   it('lists the data sets it could not read, and keeps the rest', () => {

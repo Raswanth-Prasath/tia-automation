@@ -70,6 +70,11 @@ describe('what stops a page', () => {
     expect(change('signals synchro', 'Queue Length 95th (ft)', 'Queue Length 95th (m) ')[0]).toBe('No row "Queue Length 95th (ft)" under Lane Group');
     expect(change('signals hcm', 'EBL  ', 'QBL  ')).toEqual(['"QBL" is not a movement this tool knows']);
   });
+  it('finds a lane at a stop with a queue but no delay', () => {
+    const moved = text('stops hcm').replace('HCM 95th %tile Q(veh)             \t\t\t', 'HCM 95th %tile Q(veh)             \t\t');
+    expect(moved).not.toBe(text('stops hcm'));
+    expect(readReports(moved)[0]!.problems.some((p) => p.endsWith('has only some of delay, LOS and 95% queue'))).toBe(true);
+  });
   it('notes a growth factor in Synchro', () => {
     const page = readReports(text('signals hcm').replace(/(Future Volume[^\n]*?)420/, '$1441'))[0]!;
     expect(page.notes[0]).toMatch(/^Synchro has a growth factor on EBT/);

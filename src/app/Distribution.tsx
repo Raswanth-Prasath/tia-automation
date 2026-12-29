@@ -417,7 +417,7 @@ function RouteMap({ network, routes, kind, name, title, drives, height, head, ad
 function Restrictions({ study, plan, edit, network }: { study: Study; plan: Plan; edit: Edit; network: Network }) {
   const nodes = plan.routes!.intersections.map((i) => Number(i.id));
   const legs = (node: string) => plan.routes!.matches[node]?.legs;
-  const years = plan.area && study.futureYears.map((y) => y.year.trim()).filter(Boolean);
+  const years = plan.area && study.futureYears.filter((y) => y.year.trim() !== '');
   const change = (id: string, value: Partial<RestrictionEntry>) => edit((s) => ({ ...s, restrictions: s.restrictions.map((r) => (r.id === id ? { ...r, ...value } : r)) }));
   const label = (n: number) => `${n}  ${nodeName(network, n)}`;
   return (
@@ -457,7 +457,8 @@ function Restrictions({ study, plan, edit, network }: { study: Study; plan: Plan
                   </Field>
                   <Field label="From year" width={130}>
                     <select value={r.year} onChange={(e) => change(r.id, { year: e.target.value })}>
-                      <option value="">All</option>{[...new Set([...years, ...(r.year ? [r.year] : [])])].map((y) => <option key={y}>{y}</option>)}
+                      <option value="">All</option>{r.year !== '' && !years.some((y) => y.id === r.year) && <option value={r.year}>Select</option>}
+                      {years.map((y) => <option key={y.id} value={y.id}>{y.year.trim()}</option>)}
                     </select>
                   </Field>
                   <button type="button" className="icon" aria-label="Remove closed turn" onClick={() => edit((s) => ({ ...s, restrictions: s.restrictions.filter((x) => x.id !== r.id) }))}><Cross /></button>

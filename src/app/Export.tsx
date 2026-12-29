@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import { useState } from 'react';
+import { calculationReport, type PageSetup } from '../report/report.ts';
 import { byMovement, movementName, nodeName, type Results } from '../study/results.ts';
 import type { MergeRecord } from '../synchro/merge.ts';
 import type { ExportFile, Issue } from '../study/scenarios.ts';
@@ -94,6 +95,7 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
         {blocked > 0 && (
           <div className="row middle"><strong>{blocked} {blocked === 1 ? 'file' : 'files'} blocked</strong><button type="button" onClick={() => go('todo')}>Open to-do list</button></div>
         )}
+        <Report outcome={outcome} />
         <Improvements study={study} results={results} edit={edit} />
       </div>
       {on && (
@@ -123,6 +125,45 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
         </div></aside>
       )}
     </main>
+  );
+}
+
+/** Prints a page of its own, without the tool around it. The browser's print window can save it as a PDF. */
+function print(html: string): void {
+  document.getElementById('print')?.remove();
+  const frame = document.createElement('iframe');
+  frame.id = 'print';
+  frame.title = 'Calculation report';
+  frame.className = 'printed';
+  frame.srcdoc = html;
+  frame.onload = () => {
+    // The print window suggests the title of the tool's own page as the file name.
+    const own = document.title;
+    document.title = frame.contentDocument!.title;
+    frame.contentWindow!.addEventListener('afterprint', () => { document.title = own; }, { once: true });
+    frame.contentWindow!.focus();
+    frame.contentWindow!.print();
+  };
+  document.body.append(frame);
+}
+
+function Report({ outcome }: { outcome: Outcome }) {
+  const [paper, setPaper] = useState<PageSetup['paper']>('Letter');
+  const [orientation, setOrientation] = useState<PageSetup['orientation']>('portrait');
+  const make = () => print(calculationReport(outcome, { paper, orientation, date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) }));
+  return (
+    <section className="card pad" aria-label="Calculation report">
+      <div><h2>Calculation report</h2><span className="muted">Inputs, sources and each step from counts to volumes</span></div>
+      <div className="row">
+        <Field label="Paper" width={120}>
+          <select value={paper} onChange={(e) => setPaper(e.target.value as PageSetup['paper'])}><option>Letter</option><option>A4</option></select>
+        </Field>
+        <Field label="Orientation" width={150}>
+          <select value={orientation} onChange={(e) => setOrientation(e.target.value as PageSetup['orientation'])}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
+        </Field>
+        <button type="button" disabled={outcome.scenarios.length === 0} onClick={make}>Print or save as PDF</button>
+      </div>
+    </section>
   );
 }
 

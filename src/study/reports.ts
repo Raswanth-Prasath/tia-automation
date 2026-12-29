@@ -14,10 +14,8 @@ export interface TurnLane {
   key: string;
   node: number;
   name: string;
-  /** The lane has a limited length. At stops the other lanes are listed too, because traffic waits in them. */
-  bay: boolean;
-  /** Null when neither Synchro's network file nor its report has one. */
-  storage: number | null;
+  /** Of a lane with a limited length, by scenario key: from the report, or from the network file where the report has none. Null when neither has one. */
+  storage: Record<string, number | null>;
   /** 95% queue by scenario key. */
   queues: Record<string, number | null>;
 }
@@ -123,7 +121,7 @@ export function findReports(study: Study, results: Results, plan: Plan, scenario
       if (![...listed].some((t) => text.endsWith(`: ${t}`))) problems.push({ text, where: `Intersection ${n.node}` });
     }
   }
-  return { status, differ, nodes, lanes: turnLanes(study, results, scenarios, nodes), problems, notes };
+  return { status, differ, nodes, lanes: turnLanes(study, results, scenarios, nodes, notes), problems, notes };
 }
 
 /** Volumes in the reports against the file that was made for the scenario. */
@@ -142,8 +140,8 @@ function compare(pages: ReportPage[], file: ExportFile | undefined): { node: num
   return [...found.values()];
 }
 
-/** Every turn lane with a limited length and every lane with a queue at stops. */
-function turnLanes(study: Study, results: Results, scenarios: ScenarioResult[], nodes: IntersectionReport[]): TurnLane[] {
+/** Every turn lane with a limited length, and every lane with a queue at stops, because traffic waits in them. */
+function turnLanes(study: Study, results: Results, scenarios: ScenarioResult[], nodes: IntersectionReport[], notes: ReportProblem[]): TurnLane[] {
   const lanes = new Map<string, TurnLane>();
   for (const { node, scenarios: list } of nodes) {
     for (const result of list) {
@@ -164,9 +162,13 @@ function turnLanes(study: Study, results: Results, scenarios: ScenarioResult[], 
         const bay = bays.has(m.name) || !!m.storage;
         if ((!bay && (result.control === 'signal' || m.queue95 === null)) || (m.queueOf !== null && m.queueOf !== m.name)) continue;
         const key = `${node} ${m.name}`;
-        const lane = lanes.get(key) ?? { key, node, name: m.name, bay, storage: null, queues: {} };
-        lane.bay ||= bay;
-        lane.storage ??= bays.get(m.name) ?? (m.storage || null);
+        const lane = lanes.get(key) ?? { key, node, name: m.name, storage: {}, queues: {} };
+        const drawn = bays.get(m.name) ?? null;
+        // The report was printed last, so a bay lengthened in Synchro since then has its new length there.
+        if (bay) lane.storage[result.scenario] = m.storage || drawn;
+        if (s && m.storage && drawn !== null && m.storage !== drawn) {
+          notes.push({ text: `${m.name} storage is ${m.storage} ft in the report and ${drawn} ft in the network file. The report is used`, where: `${s.scenario.name}, ${s.period.name}, intersection ${node}` });
+        }
         lane.queues[result.scenario] = m.queue95;
         lanes.set(key, lane);
       }

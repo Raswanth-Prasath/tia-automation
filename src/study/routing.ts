@@ -1,9 +1,10 @@
 import type { Network } from '../synchro/network.ts';
 import { findPaths, type MatchedIntersection, type NetworkPath, studyMovements } from '../synchro/routes.ts';
 import { type Distribution, movementShares, type MovementShares, type Route } from '../volumes/distribution.ts';
+import type { Road } from '../volumes/uncounted.ts';
 import type { MovementRef } from '../volumes/volumes.ts';
 import type { Area, AreaNetwork } from './area.ts';
-import { percent, unread } from './future.ts';
+import { percent, unread, yearOf } from './future.ts';
 import type { DevelopmentEntry, RestrictionEntry, RouteEntry, Study } from './study.ts';
 import type { Results } from './results.ts';
 
@@ -33,6 +34,8 @@ export interface DevelopmentRoutes {
   /** Null while there are errors. */
   shares: MovementShares | null;
   errors: string[];
+  /** Drawn routes that start or end at an intersection. Right for an access on the road there, but a forgotten last pick looks the same. */
+  roadEnds: { nodes: number[]; signature: string; confirmed: boolean };
 }
 
 const COMPASS = ['east', 'northeast', 'north', 'northwest', 'west', 'southwest', 'south', 'southeast'];
@@ -79,7 +82,7 @@ export function pathsBetween(network: Network, picks: number[]): NetworkPath[] {
 /** The network that routes are drawn on. */
 export function routeNetworkId(study: Study, results: Results): string | null {
   if (study.routeNetwork && results.networks.has(study.routeNetwork)) return study.routeNetwork;
-  const last = results.future.years.filter((y) => y.year !== null && results.networks.has(y.entry.network ?? '')).sort((a, b) => b.year! - a.year!)[0];
+  const last = results.future.years.filter((y) => yearOf(y.entry.year) !== null && results.networks.has(y.entry.network ?? '')).sort((a, b) => yearOf(b.entry.year)! - yearOf(a.entry.year)!)[0];
   return last?.entry.network ?? study.existingNetwork;
 }
 
@@ -185,13 +188,20 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
   if (needsPassBy) {
     const typed = readPercents(development.passBy, (d) => `Pass-by ${d}`, errors).filter(([d]) => passByDirections.includes(d));
     errors.push(...notAll('Pass-by directions', sum(typed.map(([, p]) => p))));
-    for (const { driveway, at, leg, through, share, direction } of passing) {
+    const turnsOf = ({ leg, through }: (typeof passing)[number]) => [`${through.from}>${leg}`, `${leg}>${through.to}`];
+    // Where a driveway has no turn in or out for a direction, these cars use the others on their way.
+    const usable = passing.filter((p) => turnsOf(p).every((t) => p.at.movements.some((m) => m.id === t)));
+    for (const [direction, percent] of typed) {
+      if (percent > 0 && !usable.some((p) => p.direction === direction)) {
+        errors.push(`Pass-by ${direction} at ${passing.filter((p) => p.direction === direction).map((p) => name(p.driveway)).join(', ')}: Synchro has no turn in or out there`);
+      }
+    }
+    for (const p of usable) {
+      const { driveway, at, through, share, direction } = p;
       const percent = typed.find(([d]) => d === direction)?.[1] ?? 0;
       if (percent === 0) continue;
-      const turns = [`${through.from}>${leg}`, `${leg}>${through.to}`];
-      const onTheWay = sum(passing.filter((p) => p.direction === direction).map((p) => p.share));
-      const missing = turns.filter((t) => !at.movements.some((m) => m.id === t));
-      if (missing.length > 0) { errors.push(`Pass-by ${direction} at ${name(driveway)}: Synchro has no turn in or out there`); continue; }
+      const turns = turnsOf(p);
+      const onTheWay = sum(usable.filter((x) => x.direction === direction).map((x) => x.share));
       passByRoutes.push({
         id: `pass-by ${driveway} ${direction}`, kind: 'passBy', share: ((share / onTheWay) * percent) / 100,
         movements: turns.map((movement) => ({ intersection: at.id, movement })),
@@ -208,7 +218,39 @@ export function developmentRoutes(development: DevelopmentEntry, here: AreaNetwo
     ],
   };
   const unique = [...new Set(errors)];
-  return { development, routes, passByDirections, distribution, shares: unique.length === 0 ? movementShares(distribution) : null, errors: unique };
+  const shares = unique.length === 0 ? movementShares(distribution) : null;
+  if (shares) unique.push(...lostTrips(shares, here, routes));
+  const isInner = (node: number | undefined): node is number => study.some((i) => i.node === node);
+  const open = routes.filter((r) => r.entry !== null).flatMap((r) => [r.nodes[0], r.nodes.at(-1)].filter(isInner));
+  const nodes = [...new Set(open)].sort((a, b) => a - b);
+  const signature = JSON.stringify(routes.filter((r) => r.entry !== null && [r.nodes[0], r.nodes.at(-1)].some(isInner)).map((r) => [r.kind, r.nodes]));
+  return {
+    development, routes, passByDirections, distribution, shares: unique.length === 0 ? shares : null, errors: unique,
+    roadEnds: { nodes, signature, confirmed: nodes.length === 0 || development.roadEndsConfirmed === signature },
+  };
+}
+
+/**
+ * Trips that leave one intersection have to arrive at the next one on the road. A route that starts or ends at
+ * an intersection stands for an access on the road next to it, so those trips join or leave the road there.
+ */
+function lostTrips(shares: MovementShares, { roads, intersections, matches }: AreaNetwork, routes: RouteResult[]): string[] {
+  const total = (kind: 'in' | 'out' | 'passBy', { intersection, leg }: Road['a'], side: 'from' | 'to') =>
+    sum(intersections.find((i) => i.id === intersection)!.movements.filter((m) => m[side] === leg).map((m) => shares[kind][intersection]?.[m.id] ?? 0));
+  return roads.flatMap(({ a, b, between }) => {
+    // Trips can turn at an intersection that is left out, which has a message of its own.
+    if (routes.some((r) => r.nodes.some((n) => between.includes(n)))) return [];
+    return [[a, b] as const, [b, a] as const].flatMap(([from, to]) => (['in', 'out', 'passBy'] as const).flatMap((kind) => {
+      const own = routes.filter((r) => r.kind === kind && r.movements.length > 0);
+      const legOf = (movement: string, side: 0 | 1) => movement.split('>')[side];
+      const joining = sum(own.filter(({ nodes, movements: [first] }) =>
+        nodes[0] === matches[from.intersection]!.node && first!.intersection === to.intersection && legOf(first!.movement, 0) === to.leg).map((r) => r.share));
+      const ending = sum(own.filter(({ nodes, movements }) =>
+        nodes.at(-1) === matches[to.intersection]!.node && movements.at(-1)!.intersection === from.intersection && legOf(movements.at(-1)!.movement, 1) === from.leg).map((r) => r.share));
+      const [sent, arriving] = [total(kind, from, 'to') + joining - ending, total(kind, to, 'from')];
+      return Math.abs(sent - arriving) < 1e-9 ? [] : [`Trips from intersection ${from.intersection} to ${to.intersection}: ${show(100 * sent)} leave and ${show(100 * arriving)} arrive`];
+    }));
+  });
 }
 
 /** The way around a blocked turn: on to another intersection, a U-turn there, and back. Or the reason there is none. */

@@ -52,15 +52,15 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
   const waiting = reports.nodes.filter((n) => n.missing.length > 0 && !nodes.includes(n));
   const lanes = reports.lanes.filter((l) => columns.some((c) => c.key in l.queues));
   const at = (node: IntersectionReport, s: ScenarioResult) => node.scenarios.find((r) => r.scenario === s.key);
-  const long = (queue: number | null | undefined, storage: number | null) => queue !== null && queue !== undefined && storage !== null && queue > storage;
+  const long = (queue: number | null | undefined, storage: number | null | undefined) => queue !== null && queue !== undefined && storage !== null && storage !== undefined && queue > storage;
   const list = [
     ...nodes.flatMap((n) => columns.flatMap((c) => {
       const r = at(n, c);
       const h = r && headline(r);
       return h && over(h.los) ? [{ key: `${n.node} ${c.key}`, what: nameOf(n.node), why: `${c.period.name} ${short(c)}: LOS ${h.los}${h.approach ? ` on ${h.approach}` : ''}, ${h.delay ?? '–'} s${oldOf(c) && `. ${oldOf(c)}`}` }] : [];
     })),
-    ...lanes.flatMap((l) => columns.flatMap((c) => (long(l.queues[c.key], l.storage)
-      ? [{ key: `${l.key} ${c.key}`, what: `${nameOf(l.node)}, ${l.name}`, why: `${c.period.name} ${short(c)}: queue ${Math.round(l.queues[c.key]!)} ft, storage ${l.storage} ft${oldOf(c) && `. ${oldOf(c)}`}` }] : []))),
+    ...lanes.flatMap((l) => columns.flatMap((c) => (long(l.queues[c.key], l.storage[c.key])
+      ? [{ key: `${l.key} ${c.key}`, what: `${nameOf(l.node)}, ${l.name}`, why: `${c.period.name} ${short(c)}: queue ${Math.round(l.queues[c.key]!)} ft, storage ${l.storage[c.key]} ft${oldOf(c) && `. ${oldOf(c)}`}` }] : []))),
   ];
 
   const head = (first: ReactNode, list: ScenarioResult[]) => (
@@ -196,17 +196,19 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
                     <colgroup><col style={{ width: 232 }} /><col style={{ width: 80 }} />{shown.map((c) => <col key={c.key} />)}</colgroup>
                     {head(<><th rowSpan={2}>Lane</th><th rowSpan={2} className="num">Storage</th></>, shown)}
                     <tbody>
-                      {lanes.map((l) => (
-                        <tr key={l.key}>
+                      {lanes.map((l) => {
+                        // One length, or each of them where the scenarios differ.
+                        const lengths = [...new Set(shown.filter((c) => c.key in l.storage).map((c) => l.storage[c.key]))];
+                        return (<tr key={l.key}>
                           <th scope="row" className="clip"><span className="movement">{l.name}</span><span className="muted">{l.node} {nameOf(l.node)}</span></th>
-                          <td className={l.bay && l.storage === null ? 'num bad' : 'num'}>{l.storage ?? (l.bay ? 'Missing' : '–')}</td>
+                          <td className={lengths.includes(null) ? 'num bad' : 'num'}>{lengths.map((x) => x ?? 'Missing').join(', ') || '–'}</td>
                           {shown.map((c) => {
                             const q = l.queues[c.key];
-                            const bad = long(q, l.storage);
+                            const bad = long(q, l.storage[c.key]);
                             return <td key={c.key} className={bad ? 'num bad' : 'num'}><span className={bad ? 'strong' : ''}>{q === null || q === undefined ? '–' : Math.round(q)}</span></td>;
                           })}
-                        </tr>
-                      ))}
+                        </tr>);
+                      })}
                     </tbody>
                   </>
                 ))}

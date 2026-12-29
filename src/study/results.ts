@@ -513,7 +513,8 @@ function typedPercent(study: Study, slot: Slot): number | null {
 export function laterFactors(study: Study, slot: Slot, later: Movement[]): MovementFactors[] {
   const settings = readSettings(study);
   const { count, peak } = slot;
-  if (!settings || !count || peak === null) return [];
+  // Without factors the count has an error of its own, such as more trucks than vehicles.
+  if (!settings || !count || peak === null || slot.factors === null) return [];
   const none = Object.fromEntries(later.map((m) => [m.id, 0]));
   const percent = slot.trucksCounted ? null : typedPercent(study, slot);
   const all: IntersectionCount = {
