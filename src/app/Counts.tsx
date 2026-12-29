@@ -42,8 +42,6 @@ function correct(study: Study, original: unknown, key: string, change: Partial<C
   return { ...study, corrections: same ? others : { ...others, [key]: next } };
 }
 
-const done = (s: Slot) => s.checked && s.errors.length === 0;
-
 /** Every count in the order of the overview: by intersection, then by peak hour. */
 const inOrder = ({ nodes, periods, slots }: Results): Slot[] => nodes.flatMap((n) => periods.map((p) => slots.get(slotKey(n, p.id))!));
 
@@ -51,7 +49,7 @@ const inOrder = ({ nodes, periods, slots }: Results): Slot[] => nodes.flatMap((n
 export function nextUnchecked(results: Results, after: Slot): Slot | undefined {
   const all = inOrder(results);
   const at = all.indexOf(after);
-  return [...all.slice(at + 1), ...all.slice(0, at)].find((s) => !done(s));
+  return [...all.slice(at + 1), ...all.slice(0, at)].find((s) => !s.checked);
 }
 
 export function Counts({ study, results, files, edit, place, setPlace, say, go }: Props) {
@@ -85,14 +83,14 @@ export function Counts({ study, results, files, edit, place, setPlace, say, go }
 function Overview({ study, results, go }: Pick<Props, 'study' | 'results' | 'go'>) {
   const { network, periods, nodes, uncounted } = results;
   const slots = inOrder(results);
-  const next = slots.find((s) => !done(s));
+  const next = slots.find((s) => !s.checked);
   const faulty = slots.filter((s) => s.errors.length > 0).length;
   const peaks = (id: string) => [...new Set(slots.filter((s) => s.period.id === id && s.peak !== null).map((s) => s.peak!))];
   const inStudy = uncounted.filter((n) => study.scopeNodes.includes(String(n)));
   return (
     <main className="screen">
       <div className="content">
-        <Title text="Counts" step="counts" go={go} quiet={next !== undefined} note={`${slots.filter(done).length} of ${slots.length} checked${faulty > 0 ? `, ${faulty} to fix` : ''}`}>
+        <Title text="Counts" step="counts" go={go} quiet={next !== undefined || faulty > 0} note={`${slots.filter((s) => s.checked).length} of ${slots.length} checked${faulty > 0 ? `, ${faulty} to fix` : ''}`}>
           {next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked</button>}
         </Title>
         <div className="scroll">
@@ -109,7 +107,7 @@ function Overview({ study, results, go }: Pick<Props, 'study' | 'results' | 'go'
                     return (
                       <td key={p.id} className={slot.errors.length > 0 ? 'bad' : ''}>
                         <button type="button" title={slot.errors.join('\n')} aria-label={`${n} ${p.name}: ${text || 'checked'}, ${total ?? 'no'} vph`} onClick={() => go('counts', { node: n, period: p.id })}>
-                          {done(slot) && <span className="tick"><Tick /></span>}<span className="what">{text}</span><span>{total === null ? '–' : total.toLocaleString('en-US')}</span>
+                          {slot.checked && slot.errors.length === 0 && <span className="tick"><Tick /></span>}<span className="what">{text}</span><span>{total === null ? '–' : total.toLocaleString('en-US')}</span>
                         </button>
                       </td>
                     );
