@@ -51,7 +51,7 @@ export function findPlan(study: Study, results: Results): Plan {
 /** The steps of a study, in order. */
 export const STEPS = {
   trips: 'Trip generation', scope: 'Scope', setup: 'Setup', counts: 'Counts', growth: 'Growth and PHF', distribution: 'Trip distribution',
-  volumes: 'Volumes', export: 'Export',
+  volumes: 'Volumes', export: 'Export', results: 'Results',
 } as const;
 export type Step = keyof typeof STEPS;
 

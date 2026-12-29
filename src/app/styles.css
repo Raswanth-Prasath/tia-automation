@@ -120,7 +120,10 @@ td.num > input { text-align: right; } td.percent { position: relative; } td.perc
 td > .icon, td .check { min-height: var(--height-row); } td > .icon { margin-left: calc(-1 * var(--space-8)); }
 .overview td { padding: 0; } .overview td.bad { padding: 0; } .overview td:not(:has(button)) { padding: 0 var(--space-8); }
 .overview td button { width: 100%; min-height: var(--height-row); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; display: flex; align-items: center; gap: var(--space-8); text-align: right; } .overview .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; } .overview .bad .what { font-weight: 600; } .overview .tick { color: var(--blue); display: flex; }
-.next { color: var(--ready); }
+.next { color: var(--ready); } .strong { font-weight: 600; } .movement { display: inline-block; min-width: 48px; }
+th.two { padding-block: var(--space-4); white-space: normal; } th.two small { color: var(--muted); font-size: var(--text-note); font-weight: 400; } th.clip { overflow: hidden; text-overflow: ellipsis; }
+td.chosen { outline: var(--line-selected) solid var(--blue); outline-offset: calc(-1 * var(--line-selected)); }
+.reportfile { gap: var(--space-12); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); }
 .bar { display: flex; flex-wrap: wrap; min-height: var(--height-control); border: var(--line) solid var(--box-line); border-radius: var(--corner); overflow: hidden; } .bar.grow { flex: 1 1 340px; }
 .bar strong { padding: var(--space-4) var(--space-8); background: var(--gray); border-right: var(--line) solid var(--table-line); }
 .bar span { flex: 1 1 200px; padding: var(--space-4) var(--space-8); }

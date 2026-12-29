@@ -10,6 +10,8 @@ import { Export } from './Export.tsx';
 import { Growth } from './Growth.tsx';
 import { type Go, NO_PLACE, type Place } from './place.ts';
 import { download } from './parts.tsx';
+import { findReports } from '../study/reports.ts';
+import { Results } from './Results.tsx';
 import { Scope } from './Scope.tsx';
 import { Setup } from './Setup.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -31,11 +33,9 @@ export function App() {
   const settled = useSettled(useMemo(() => ({ ...late, plan, scope }), [late, plan, scope]), 250);
   const outcome = useMemo(() => {
     const scenarios = findScenarios(settled.study, settled.results, settled.plan);
-    return {
-      ...settled, scenarios,
-      files: findFiles(settled.study, settled.results, settled.plan, scenarios),
-      toDo: findToDo(settled.study, settled.results, settled.plan, settled.scope, scenarios),
-    };
+    const files = findFiles(settled.study, settled.results, settled.plan, scenarios);
+    const reports = findReports(settled.study, settled.results, settled.plan, scenarios, files);
+    return { ...settled, scenarios, files, reports, toDo: findToDo(settled.study, settled.results, settled.plan, settled.scope, scenarios, reports) };
   }, [settled]);
   const openInput = useRef<HTMLInputElement>(null);
 
@@ -85,7 +85,7 @@ export function App() {
   };
 
   const goTo = ({ step, node }: Issue, period: string) => go(step, node === undefined ? undefined : { node, period });
-  const { scenarios, files, toDo } = outcome;
+  const { scenarios, files, reports, toDo } = outcome;
   const { screen } = place;
   const common = { study, results, edit, go };
 
@@ -104,7 +104,7 @@ export function App() {
           onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
       </header>
       <div className="shell">
-        <Sidebar {...{ study, results, scope, toDo, place, go }} />
+        <Sidebar {...{ study, results, scope, toDo, place, go }} resultsRead={reports.nodes.length > 0 && reports.nodes.every((n) => n.method !== null)} />
         {screen === 'todo' ? <ToDo outcome={outcome} edit={edit} go={go} />
           : screen === 'trips' ? <Trips {...common} plan={plan} />
             : screen === 'scope' ? <Scope {...common} scope={scope} say={setMessage} />
@@ -113,7 +113,8 @@ export function App() {
                   : screen === 'growth' ? <Growth {...common} />
                     : screen === 'distribution' ? <Distribution key={place.development} {...common} plan={plan} picked={place.development} />
                       : screen === 'volumes' ? <Volumes study={outcome.study} lanes={place.lanes} results={outcome.results} plan={outcome.plan} scenarios={scenarios} goTo={goTo} go={go} />
-                        : <Export {...common} outcome={outcome} goTo={goTo} />}
+                        : screen === 'export' ? <Export {...common} outcome={outcome} goTo={goTo} />
+                          : <Results {...common} outcome={outcome} say={setMessage} />}
       </div>
       <div role="status" className="message">{message}</div>
     </div>

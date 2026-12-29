@@ -1,6 +1,7 @@
 import type { Plan, ScenarioResult, Step } from './scenarios.ts';
 import { cellKey, formatTime, slotKey, type Study } from './study.ts';
 import { fileHeader, type FileResult, locate, nodeName, readable, type Results, type SheetName } from './results.ts';
+import type { Reports } from './reports.ts';
 import type { Scope } from './scope.ts';
 
 /** A box, a list or a button on the to-do list that changes the same value as its own screen. */
@@ -38,7 +39,7 @@ function split(text: string): { title: string; where: string } {
 }
 
 /** Every open problem of the study, once, in the order of the steps. */
-export function findToDo(study: Study, results: Results, plan: Plan, scope: Scope, scenarios: ScenarioResult[]): ToDo[] {
+export function findToDo(study: Study, results: Results, plan: Plan, scope: Scope, scenarios: ScenarioResult[], reports?: Reports): ToDo[] {
   const list = new Map<string, ToDo>();
   const stops = (test: (error: ScenarioResult['errors'][number], s: ScenarioResult) => boolean) =>
     scenarios.filter((s) => s.errors.some((e) => test(e, s))).map((s) => s.key);
@@ -148,5 +149,19 @@ export function findToDo(study: Study, results: Results, plan: Plan, scope: Scop
   const unfinished = new Set(future.years.filter((y) => y.errors.length > 0).map((y) => `${y.entry.year.trim()}: growth rate not confirmed`));
   // What only the scenarios found, such as a volume below 0.
   for (const s of scenarios) for (const e of s.errors) if (!isRepeat(e.text) && !unfinished.has(e.text)) add(e.step, e.text, e.node === undefined ? {} : { node: e.node, period: s.period.id });
+
+  for (const p of reports?.problems ?? []) {
+    add('results', `${p.where}: ${p.text}`, {
+      title: p.text, where: p.where,
+      ...(p.title === undefined ? {} : { fix: {
+        kind: 'pick' as const, value: '', options: [['', 'Select'], ...scenarios.map((s): [string, string] => [s.key, `${s.scenario.name}, ${s.period.name}`])],
+        set: (s: Study, value: string) => ({ ...s, reportTitles: { ...s.reportTitles, [p.title!]: value } }),
+      } }),
+    });
+  }
+  for (const s of scenarios) {
+    const differ = reports?.differ.get(s.key) ?? [];
+    if (differ.length > 0) add('results', `volumes ${s.key}`, { title: `${differ.length} ${differ.length === 1 ? 'volume differs' : 'volumes differ'} between the report and the exported file`, where: `${s.scenario.name}, ${s.period.name}` });
+  }
   return [...list.values()];
 }

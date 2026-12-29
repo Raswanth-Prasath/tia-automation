@@ -160,10 +160,17 @@ export interface Improvement {
   network: string | null;
 }
 
+/** A .txt report that Synchro exported, as it is in the file. */
+export interface ReportFile {
+  id: string;
+  name: string;
+  text: string;
+}
+
 /** Everything the engineer entered. Results are always calculated again from it. */
 export interface Study {
   format: 'tia-study';
-  version: 4;
+  version: 5;
   name: string;
   periods: Period[];
   peakHour: 'common' | 'own';
@@ -214,6 +221,11 @@ export interface Study {
   /** By scenario and period: the file as it was when the engineer merged it in Synchro. */
   merged: Record<string, string>;
   improvements: Improvement[];
+  reports: ReportFile[];
+  /** By scenario title in Synchro: the scenario and period it stands for, where the names differ. */
+  reportTitles: Record<string, string>;
+  /** The worst LOS that is still accepted, or empty. */
+  losTarget: string;
 }
 
 const period = (id: string, name: string, day: Day, start: string, end: string, used: boolean): Period => ({
@@ -222,7 +234,7 @@ const period = (id: string, name: string, day: Day, start: string, end: string, 
 
 export const newStudy = (): Study => ({
   format: 'tia-study',
-  version: 4,
+  version: 5,
   name: '',
   periods: [
     period('am', 'AM', 'Weekday', '7:00 AM', '9:00 AM', true),
@@ -262,6 +274,9 @@ export const newStudy = (): Study => ({
   scopeAgreed: '',
   merged: {},
   improvements: [],
+  reports: [],
+  reportTitles: {},
+  losTarget: '',
 });
 
 /** One cell of a count file. The row is the row in the sheet, counted from 1. */
@@ -292,13 +307,14 @@ const ADDED = {
   2: ['settingsConfirmed', 'countYear', 'futureYears', 'heldNode', 'roundUp'],
   3: ['developments', 'routeNetwork', 'uncountedPhf', 'uncountedTrucks', 'restrictions', 'exported'],
   4: ['scopeNodes', 'typedIntersections', 'agency', 'scopeAgreed', 'merged', 'improvements'],
+  5: ['reports', 'reportTitles', 'losTarget'],
 } as const;
 
 function upgrade(study: Record<string, unknown>): Record<string, unknown> {
   const version = study.version;
-  if (version !== 1 && version !== 2 && version !== 3) return study;
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) return study;
   const blank = newStudy();
-  const added = ([2, 3, 4] as const).filter((v) => v > version).flatMap((v): readonly (keyof Study)[] => ADDED[v]);
+  const added = ([2, 3, 4, 5] as const).filter((v) => v > version).flatMap((v): readonly (keyof Study)[] => ADDED[v]);
   // Version 1 kept two settings as numbers.
   const text = (value: unknown) => (typeof value === 'number' ? String(value) : value);
   const upgraded = {
@@ -306,8 +322,9 @@ function upgrade(study: Record<string, unknown>): Record<string, unknown> {
     ...study,
     cutoff: text(study.cutoff),
     defaultTruckPercent: text(study.defaultTruckPercent),
-    version: 4,
+    version: 5,
   } as unknown as Study;
+  if (version === 4) return upgraded as unknown as Record<string, unknown>;
   if (!Array.isArray(upgraded.futureYears) || !Array.isArray(upgraded.developments)) return upgraded as unknown as Record<string, unknown>;
   return {
     ...upgraded,
@@ -337,7 +354,7 @@ export function openStudy(text: string): Study {
   }
   if ((data as Study | null)?.format !== 'tia-study') throw new Error('This is not a saved study');
   const study = upgrade(data as Record<string, unknown>) as unknown as Study;
-  if (study.version !== 4) throw new Error('This study was saved by another version of the tool');
+  if (study.version !== 5) throw new Error('This study was saved by another version of the tool');
   for (const [key, value] of Object.entries(newStudy())) {
     const found = (study as unknown as Record<string, unknown>)[key];
     const same = value === null

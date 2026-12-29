@@ -41,7 +41,7 @@ describe('a saved study', () => {
   it('is refused when it is something else, another version or damaged', () => {
     expect(() => openStudy('a,b')).toThrow('not a saved study');
     expect(() => openStudy('{}')).toThrow('not a saved study');
-    expect(() => openStudy(JSON.stringify({ ...newStudy(), version: 5 }))).toThrow('another version');
+    expect(() => openStudy(JSON.stringify({ ...newStudy(), version: 6 }))).toThrow('another version');
     expect(() => openStudy(JSON.stringify({ ...newStudy(), periods: undefined }))).toThrow('periods');
   });
 });

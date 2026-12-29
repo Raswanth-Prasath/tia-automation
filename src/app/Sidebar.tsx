@@ -9,8 +9,8 @@ import type { Go, Place } from './place.ts';
 const Count = ({ n }: { n: number }) => (n > 0 ? <span className="count" aria-label={`${n} to do`}>{n}</span> : null);
 
 /** The steps of the study. A step with several screens lists them while it is open. */
-export function Sidebar({ study, results, scope, toDo, place, go }: {
-  study: Study; results: Results; scope: Scope; toDo: ToDo[]; place: Place; go: Go;
+export function Sidebar({ study, results, scope, toDo, resultsRead, place, go }: {
+  study: Study; results: Results; scope: Scope; toDo: ToDo[]; resultsRead: boolean; place: Place; go: Go;
 }) {
   const of = (step: Step) => toDo.filter((t) => t.step === step);
   const developments = study.developments;
@@ -35,7 +35,7 @@ export function Sidebar({ study, results, scope, toDo, place, go }: {
   // A step nobody has worked on yet has no tick, even with nothing to do.
   const worked: Partial<Record<Step, boolean>> = {
     trips: developments.length > 0, scope: scope.agreed, setup: results.files.length > 0, counts: results.nodes.some((n) => results.periods.some((p) => results.slots.has(slotKey(n, p.id)))),
-    growth: study.futureYears.length > 0, distribution: developments.length > 0 && study.networks.length > 0 && study.futureYears.length > 0,
+    growth: study.futureYears.length > 0, distribution: developments.length > 0 && study.networks.length > 0 && study.futureYears.length > 0, results: resultsRead,
   };
   return (
     <nav aria-label="Study steps">

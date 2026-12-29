@@ -1,5 +1,6 @@
 import type { ExportFile, Plan, ScenarioResult, Step } from '../study/scenarios.ts';
 import type { Results, SheetName } from '../study/results.ts';
+import type { Reports } from '../study/reports.ts';
 import type { Scope } from '../study/scope.ts';
 import type { Study } from '../study/study.ts';
 import type { ToDo } from '../study/todo.ts';
@@ -31,5 +32,6 @@ export interface Outcome {
   scope: Scope;
   scenarios: ScenarioResult[];
   files: ExportFile[];
+  reports: Reports;
   toDo: ToDo[];
 }
