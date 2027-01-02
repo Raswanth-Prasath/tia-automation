@@ -14,11 +14,14 @@ const show = (value: number | null | undefined): string => (value === null || va
 /** A total, or nothing while a part is missing. */
 const total = (values: (number | null | undefined)[]) => (values.some((v) => v === null || v === undefined) ? null : values.reduce<number>((a, b) => a + b!, 0));
 
-type Column = { title: string; get: (u: LandUseEntry) => string; set: (u: LandUseEntry, value: string) => LandUseEntry; text?: boolean; optional?: boolean; percent?: (u: LandUseEntry) => boolean };
+type Column = { title: string; get: (u: LandUseEntry) => string; set: (u: LandUseEntry, value: string) => LandUseEntry; text?: boolean; optional?: boolean; percent?: (u: LandUseEntry) => boolean; sum?: boolean };
 
 const columnsOf = (periods: Period[]): Column[] => {
   const plain = (title: string, key: 'name' | 'code' | 'size' | 'unit' | 'openingYear', more: Partial<Column> = {}): Column =>
     ({ title, get: (u) => u[key], set: (u, value) => ({ ...u, [key]: value }), ...more });
+  const totals = (p: Period): Column => ({
+    title: `${p.name} total`, get: (u) => show(total([u.trips[p.id]?.in, u.trips[p.id]?.out].map((v) => number(v ?? '')))), set: (u) => u, sum: true,
+  });
   const trips = (p: Period, title: string, key: keyof TripEntry, more: Partial<Column> = {}): Column => ({
     title: `${p.name} ${title}`, get: (u) => (u.trips[p.id] ?? NO_TRIPS)[key],
     set: (u, value) => ({ ...u, trips: { ...u.trips, [p.id]: { ...(u.trips[p.id] ?? NO_TRIPS), [key]: value } } }), ...more,
@@ -26,7 +29,7 @@ const columnsOf = (periods: Period[]): Column[] => {
   return [
     plain('Land use', 'name', { text: true, optional: true }), plain('ITE code', 'code', { optional: true }), plain('Size', 'size', { optional: true }),
     plain('Unit', 'unit', { text: true, optional: true }), plain('Opens', 'openingYear'),
-    ...periods.flatMap((p) => [trips(p, 'in', 'in'), trips(p, 'out', 'out'), trips(p, 'pass-by', 'passBy', { percent: (u) => u.passByInput === 'percent' })]),
+    ...periods.flatMap((p) => [trips(p, 'in', 'in'), trips(p, 'out', 'out'), totals(p), trips(p, 'pass-by', 'passBy', { percent: (u) => u.passByInput === 'percent' })]),
   ];
 };
 
@@ -51,8 +54,10 @@ export function Trips({ study, results, plan, edit, go, say }: { study: Study; r
     const next = [...d.landUses];
     lines.forEach((line, i) => { next[from + i] = fill(next[from + i] ?? newLandUse(), line); });
     changeDevelopment(d.id, { landUses: next });
+    // A pasted total is not stored, so one that differs from In + Out is reported.
+    const wrong = lines.flatMap((line, i) => line.filter((v, j) => { const c = columns[at.column + j]; return c?.sum && v !== '' && c.get(next[from + i]!) !== show(number(v)); })).length;
     const [added, outside] = [next.length - d.landUses.length, lines.flatMap((line) => line.slice(columns.length - at.column)).filter((v) => v !== '').length];
-    const parts = [added > 0 && `${added} ${added === 1 ? 'row' : 'rows'} added to ${d.name.trim() || 'the development'}`, outside > 0 && `${outside} ${outside === 1 ? 'value' : 'values'} outside the table, not pasted`].filter(Boolean);
+    const parts = [added > 0 && `${added} ${added === 1 ? 'row' : 'rows'} added to ${d.name.trim() || 'the development'}`, outside > 0 && `${outside} ${outside === 1 ? 'value' : 'values'} outside the table, not pasted`, wrong > 0 && `${wrong} pasted ${wrong === 1 ? 'total is' : 'totals are'} not In + Out. Check the columns`].filter(Boolean);
     if (parts.length > 0) say(parts.join('. '));
   };
   const copyDown = ({ row, column }: CellAt) => {
@@ -91,17 +96,17 @@ export function Trips({ study, results, plan, edit, go, say }: { study: Study; r
         </div>
 
         <div className="scroll">
-          <table className="fixed" style={{ minWidth: 484 + 168 * periods.length }} onKeyDown={(e) => gridKeys(e, copyDown)} onPaste={(e) => gridPaste(e, paste)}>
+          <table className="fixed" style={{ minWidth: 384 + 194 * periods.length }} onKeyDown={(e) => gridKeys(e, copyDown)} onPaste={(e) => gridPaste(e, paste)}>
             <colgroup>
-              {[150, 76, 56, 98, 60].map((width, i) => <col key={i} style={{ width }} />)}
+              {[128, 66, 44, 96, 50].map((width, i) => <col key={i} style={{ width }} />)}
               {periods.map((p) => <PeriodColumns key={p.id} />)}
             </colgroup>
             <thead>
               <tr>
-                <th rowSpan={2}>Land use</th><th rowSpan={2} className="num">ITE code</th><th rowSpan={2} className="num">Size</th><th rowSpan={2}>Unit</th><th rowSpan={2} className="num">Opens</th>
-                {periods.map((p) => <th key={p.id} colSpan={3} scope="colgroup" className="center">{p.name}</th>)}
+                <th rowSpan={2}>Land use</th><th rowSpan={2} className="num tight">ITE code</th><th rowSpan={2} className="num tight">Size</th><th rowSpan={2}>Unit</th><th rowSpan={2} className="num tight">Opens</th>
+                {periods.map((p) => <th key={p.id} colSpan={4} scope="colgroup" className="center">{p.name}</th>)}
               </tr>
-              <tr>{periods.flatMap((p) => ['In', 'Out', 'Pass-by'].map((t) => <th key={`${p.id} ${t}`} className="num">{t}</th>))}</tr>
+              <tr>{periods.flatMap((p) => ['In', 'Out', 'Total', 'Pass-by'].map((t) => <th key={`${p.id} ${t}`} className="num tight">{t}</th>))}</tr>
             </thead>
             {developments.map((d) => {
               const result = plan.developments.find((x) => x.entry.id === d.id);
@@ -130,11 +135,11 @@ export function Trips({ study, results, plan, edit, go, say }: { study: Study; r
                       <tr key={u.id}>
                         {columns.map((c, column) => {
                           const value = c.get(u);
-                          const kind = [!c.text && 'num', column === 0 && on?.u === u && 'on', (c.optional ? false : c.title === 'Opens' ? yearOf(value) === null || out.some((o) => o.u === u) : (c.percent?.(u) ? percent : number)(value) === null) && 'bad', c.percent?.(u) && 'percent'].filter(Boolean).join(' ');
+                          const kind = [!c.text && 'num', !c.text && 'tight', c.sum && 'total', column === 0 && on?.u === u && 'on', (c.optional || c.sum ? false : c.title === 'Opens' ? yearOf(value) === null || out.some((o) => o.u === u) : (c.percent?.(u) ? percent : number)(value) === null) && 'bad', c.percent?.(u) && 'percent'].filter(Boolean).join(' ');
                           return (
                             <td key={c.title} className={kind}>
                               <input type="text" inputMode={c.text ? 'text' : 'decimal'} data-row={row} data-column={column} aria-label={`${u.name.trim() || `Row ${row + 1}`}, ${c.title}`}
-                                value={value} onFocus={(e) => { e.target.select(); setPicked(u.id); }}
+                                value={value} readOnly={c.sum} tabIndex={c.sum ? -1 : undefined} onFocus={(e) => { e.target.select(); setPicked(u.id); }}
                                 onChange={(e) => changeUses(new Map([[u.id, (x) => c.set(x, e.target.value)]]), `${u.id} ${column}`)} />
                             </td>
                           );
@@ -171,7 +176,7 @@ export function Trips({ study, results, plan, edit, go, say }: { study: Study; r
   );
 }
 
-const PeriodColumns = () => <><col /><col /><col /></>;
+const PeriodColumns = () => <><col /><col /><col /><col style={{ width: 60 }} /></>;
 
 /** The totals of a development under its land uses. */
 function Sums({ result, periods, capture }: { result: DevelopmentResult; periods: Period[]; capture: boolean }) {
@@ -188,7 +193,8 @@ function Sums({ result, periods, capture }: { result: DevelopmentResult; periods
       <th scope="row" colSpan={5}>{name}</th>
       {periods.flatMap((p) => {
         const [a, b, c] = cells(of(p));
-        return [show(a), show(b)].map((t) => (sign && t !== '–' && t !== '0' ? sign + t : t)).concat(c).map((t, i) => <td key={`${p.id} ${i}`} className="num">{t}</td>);
+        // The total of the values as shown, so that it adds up on the screen.
+        return [show(a), show(b), show(total([number(show(a)), number(show(b))]))].map((t) => (sign && t !== '–' && t !== '0' ? sign + t : t)).concat(c).map((t, i) => <td key={`${p.id} ${i}`} className="num tight">{t}</td>);
       })}
     </tr>
   );

@@ -117,6 +117,8 @@ td:has(> input[type='text'], > select) { padding: 0; min-width: 72px; }
 td > input[type='text'], td > select { display: block; min-height: var(--height-row); height: var(--height-row); border: 0; border-radius: 0; background-color: transparent; color: var(--ink); outline: var(--line) solid var(--box-line); outline-offset: 0; }
 td > input[type='text']:focus, td > select:focus { position: relative; outline: var(--line-selected) solid var(--blue); outline-offset: calc(-1 * var(--line-selected)); }
 td.num > input { text-align: right; } td.percent { position: relative; } td.percent > input { padding-right: var(--space-24); } td.percent::after { content: '%'; position: absolute; right: var(--space-8); top: var(--space-4); color: var(--muted); }
+th.tight, td.tight { padding-inline: 0 var(--space-4); } td.tight > input { padding-inline: 0 var(--space-4); } td.tight.percent > input { padding-right: var(--space-16); } td.tight.percent::after { right: var(--space-4); }
+td.total { background: var(--gray); } td.total > input:not(:focus) { outline: 0; }
 td > .icon, td .check { min-height: var(--height-row); } td > .icon { margin-left: calc(-1 * var(--space-8)); }
 .overview td { padding: 0; } .overview td.bad { padding: 0; } .overview td:not(:has(button)) { padding: 0 var(--space-8); }
 .overview td button { width: 100%; min-height: var(--height-row); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; display: flex; align-items: center; gap: var(--space-8); text-align: right; } .overview .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; } .overview .bad .what { font-weight: 600; } .overview .tick { color: var(--blue); display: flex; }
