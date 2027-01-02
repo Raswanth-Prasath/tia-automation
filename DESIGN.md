@@ -28,7 +28,7 @@ Every screen uses the same grid, so moving between steps shifts nothing.
 
 - The sidebar is 232 px wide. Step numbers start at 24 px and step names at 48 px.
 - Everything in the content area starts at the same left edge, 24 px from the sidebar. The study name in the top bar lines up with it.
-- Padding of the page and of the side panel: 16 px above, 24 px at the sides and below. The side panel is 320 px, or 360 px on To do.
+- Padding of the page and of the side panel: 16 px above, 24 px at the sides and below. The side panel is 320 px, or 360 px on Pending.
 - The title row is 32 px high, with the button for the next step at its right end. 16 px below it, or 8 px where a map or table follows.
 - 24 px above a section, 8 px between its heading and its content.
 - Tables have a full frame. Periods and movements get columns of equal width.

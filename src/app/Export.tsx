@@ -92,7 +92,7 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
         )}
         {closed.length > 0 && <ul className="problems">{closed.map((c) => <li key={c}>{c}</li>)}</ul>}
         {blocked > 0 && (
-          <div className="row middle"><strong>{blocked} {blocked === 1 ? 'file' : 'files'} blocked</strong><button type="button" onClick={() => go('todo')}>Open to-do list</button></div>
+          <div className="row middle"><strong>{blocked} {blocked === 1 ? 'file' : 'files'} blocked</strong><button type="button" onClick={() => go('todo')}>Open Pending</button></div>
         )}
         <Improvements study={study} results={results} edit={edit} />
       </div>

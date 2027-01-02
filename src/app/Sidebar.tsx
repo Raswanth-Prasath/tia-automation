@@ -6,7 +6,7 @@ import type { ToDo } from '../study/todo.ts';
 import { Tick } from './parts.tsx';
 import type { Go, Place } from './place.ts';
 
-const Count = ({ n }: { n: number }) => (n > 0 ? <span className="count" aria-label={`${n} to do`}>{n}</span> : null);
+const Count = ({ n }: { n: number }) => (n > 0 ? <span className="count" aria-label={`${n} pending`}>{n}</span> : null);
 
 /** The steps of the study. A step with several screens lists them while it is open. */
 export function Sidebar({ study, results, scope, toDo, resultsRead, place, go }: {
@@ -40,7 +40,7 @@ export function Sidebar({ study, results, scope, toDo, resultsRead, place, go }:
   return (
     <nav aria-label="Study steps">
       <button type="button" className="step" aria-current={place.screen === 'todo' ? 'step' : undefined} onClick={() => go('todo')}>
-        <span className="fill">To do</span><Count n={toDo.length} />
+        <span className="fill">Pending</span><Count n={toDo.length} />
       </button>
       {(Object.keys(STEPS) as Step[]).map((step, i) => {
         const n = of(step).length;

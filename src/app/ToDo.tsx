@@ -30,7 +30,7 @@ export function ToDo({ outcome, edit, go }: { outcome: Outcome; edit: Edit; go: 
   return (
     <main className="screen">
       <div className="content">
-        <div className="title"><h1>To do</h1></div>
+        <div className="title"><h1>Pending</h1></div>
         {list.length === 0 ? <span>None</span> : (
           <div className="todos">
             {list.slice(0, LIMIT).map((t) => {
@@ -71,13 +71,13 @@ export function ToDo({ outcome, edit, go }: { outcome: Outcome; edit: Edit; go: 
                       const file = files.find((f) => f.result === one);
                       const ready = file !== undefined && file.signature !== '';
                       const n = toDo.filter((t) => t.blocks.includes(one.key)).length;
-                      return <td key={p.id} className={ready ? 'good' : 'bad'} aria-label={`${s.name} ${p.name}: ${ready ? 'ready' : `${n} to do`}`}>{ready ? <Tick /> : n || '–'}</td>;
+                      return <td key={p.id} className={ready ? 'good' : 'bad'} aria-label={`${s.name} ${p.name}: ${ready ? 'ready' : `${n} pending`}`}>{ready ? <Tick /> : n || '–'}</td>;
                     })}
                   </tr>
                 ))}
               </tbody>
             </table>
-            <span className="muted">Number: items to do. ✓: ready</span>
+            <span className="muted">Number: items pending. ✓: ready</span>
           </>
         )}
         <button type="button" onClick={() => go('export')}>Go to Export</button>

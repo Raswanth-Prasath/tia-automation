@@ -107,7 +107,7 @@ export function Distribution({ study, results, plan, edit, go, picked, start, sa
   const errors = (routing?.errors ?? []).filter((e) => tabOf(e) === tab);
   const flag = (of: Tab, text: string) => {
     const n = of === 'closed' ? plan.routeErrors.filter((e) => tabOf(e) === of).length : (routing?.errors ?? []).filter((e) => tabOf(e) === of).length;
-    return { id: of, text: n === 0 ? text : <>{text} <span className="count" aria-label={`${n} to do`}>{n}</span></> };
+    return { id: of, text: n === 0 ? text : <>{text} <span className="count" aria-label={`${n} pending`}>{n}</span></> };
   };
 
   return (
