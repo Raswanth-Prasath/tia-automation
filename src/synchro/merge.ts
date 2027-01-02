@@ -62,6 +62,18 @@ export interface MovedUturn {
   to: string;
 }
 
+/** Vehicles on a road that Synchro has with 0 lanes in their direction. The merge can open it. */
+export interface ClosedLanes {
+  node: number;
+  /** Synchro's name of the movement. */
+  movement: string;
+  volume: number;
+  /** Where the 0 lanes are: on the way to the intersection, or away from it. */
+  side: 'arriving' | 'leaving';
+  /** The node at the other end of the closed road. */
+  neighbor: number;
+}
+
 export interface MergeFile {
   fileName: string;
   /** Null when there are problems. A file is never written in part. */
@@ -72,6 +84,8 @@ export interface MergeFile {
   kept: { node: number; record: MergeRecord; movements: string[] }[];
   /** Counted U-turns that were added to the through movement, because the approach has no left turn lane. */
   movedUturns: MovedUturn[];
+  /** The file is still written, but the engineer should know. */
+  closedLanes: ClosedLanes[];
   /** Intersections in the network that the study has no volumes for. Synchro keeps what it has there. */
   nodesLeftOut: number[];
 }
@@ -144,8 +158,21 @@ export function writeMergeFile(input: MergeInput): MergeFile {
     values: chosen,
     kept,
     movedUturns,
+    closedLanes: closedLanes(network, chosen),
     nodesLeftOut: [...new Set(network.movements.map((m) => m.node))].filter((node) => !written.has(node)),
   };
+}
+
+function closedLanes(network: Network, values: MergeValue[]): ClosedLanes[] {
+  const lanes = (node: number, neighbor: number) => network.legs.find((l) => l.node === node && l.neighbor === neighbor)?.lanes;
+  return values.filter((v) => v.record === "Volume" && v.value > 0).flatMap(({ node, movement, value: volume }) => {
+    const { from, to } = network.movements.find((m) => m.node === node && m.name === movement)!;
+    // A road's lanes are listed at the node they lead to.
+    return [
+      ...(lanes(node, from) === 0 ? [{ node, movement, volume, side: "arriving" as const, neighbor: from }] : []),
+      ...(lanes(to, node) === 0 ? [{ node, movement, volume, side: "leaving" as const, neighbor: to }] : []),
+    ];
+  });
 }
 
 /**

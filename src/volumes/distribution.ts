@@ -60,11 +60,11 @@ export function distributionProblems(distribution: Distribution): string[] {
   return problems;
 }
 
-/** Step 11 for one land use, before rounding. */
-export function assignTrips(trips: ReducedTrips, shares: MovementShares): Volumes {
-  return addVolumes(
-    mapVolumes(shares.in, (s) => s * trips.newTrips.in),
-    mapVolumes(shares.out, (s) => s * trips.newTrips.out),
-    mapVolumes(shares.passBy, (s) => s * trips.passByCars),
-  );
+/** Step 11 for one land use, before rounding, with trips in, trips out and pass-by cars apart. */
+export function assignTrips(trips: ReducedTrips, shares: MovementShares): Record<RouteKind, Volumes> {
+  return {
+    in: mapVolumes(shares.in, (s) => s * trips.newTrips.in),
+    out: mapVolumes(shares.out, (s) => s * trips.newTrips.out),
+    passBy: mapVolumes(shares.passBy, (s) => s * trips.passByCars),
+  };
 }

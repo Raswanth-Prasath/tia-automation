@@ -1,3 +1,4 @@
+import { zipSync } from 'fflate';
 import { useMemo } from 'react';
 import type { TemplateRow } from '../counts/template.ts';
 import {
@@ -12,19 +13,13 @@ import {
   SHEETS,
   type Slot,
 } from '../study/results.ts';
+import type { ExportFile } from '../study/scenarios.ts';
 import { cellKey, type Correction, formatTime, slotKey, type Study } from '../study/study.ts';
 import { type CellAt, gridKeys, gridPaste } from './grid.ts';
-import { Field, Segments, Tick } from './parts.tsx';
+import { Check, download, Field, Segments, Tick, Title } from './parts.tsx';
+import type { Go, Place } from './place.ts';
 import type { Edit } from './useStudy.ts';
-
-/** What the Counts screen shows. */
-export interface Place {
-  node: number | null;
-  period: string | null;
-  sheet: SheetName;
-  /** Row in the sheet and column header. */
-  cell: { row: number; header: string } | null;
-}
+import { Icon } from './icons.tsx';
 
 interface Props {
   study: Study;
@@ -32,7 +27,9 @@ interface Props {
   edit: Edit;
   place: Place;
   setPlace: (place: Place) => void;
+  files: ExportFile[];
   say: (message: string) => void;
+  go: Go;
 }
 
 const show = (value: unknown): string => (value === null || value === undefined ? '' : String(value));
@@ -46,50 +43,86 @@ function correct(study: Study, original: unknown, key: string, change: Partial<C
   return { ...study, corrections: same ? others : { ...others, [key]: next } };
 }
 
-export function Counts({ study, results, edit, place, setPlace, say }: Props) {
-  const { network, periods, nodes, uncounted } = results;
-  const period = periods.find((p) => p.id === place.period) ?? periods[0];
-  const all = [...nodes, ...uncounted];
-  const node = all.includes(place.node ?? NaN) ? place.node! : all[0];
+/** Every count in the order of the overview: by intersection, then by peak hour. */
+const inOrder = ({ nodes, periods, slots }: Results): Slot[] => nodes.flatMap((n) => periods.map((p) => slots.get(slotKey(n, p.id))!));
 
-  if (!network || !period || node === undefined || nodes.length === 0) {
+/** The next count to check after this one, from the top again at the end. */
+export function nextUnchecked(results: Results, after: Slot): Slot | undefined {
+  const all = inOrder(results);
+  const at = all.indexOf(after);
+  return [...all.slice(at + 1), ...all.slice(0, at)].find((s) => !s.checked);
+}
+
+const SHEET_ICONS = { Vehicles: 'car', Trucks: 'truck', Pedestrians: 'person-standing' } as const;
+
+export function Counts({ study, results, files, edit, place, setPlace, say, go }: Props) {
+  const { network, periods, nodes } = results;
+  const period = periods.find((p) => p.id === place.period) ?? periods[0];
+  if (!network || !period || nodes.length === 0) {
     return (
       <main className="screen">
         <div className="content">
-          <h1>Turning movement counts</h1>
-          <span className="notice">Add a count template and the Existing Synchro network on Setup.</span>
+          <Title text="Counts" step="counts" go={go} />
+          <span className="notice">{!network ? 'No Synchro network. Add it on Scope.' : nodes.length === 0 ? 'No counts. Add the count template on Setup.' : 'No peak hour selected.'}</span>
         </div>
       </main>
     );
   }
-  const slot = results.slots.get(slotKey(node, period.id));
-  const pick = (change: Partial<Place>) => setPlace({ ...place, node, period: period.id, cell: null, ...change });
-  const label = (n: number) => `${n}  ${nodeName(network, n)}`;
-
+  const node = nodes.find((n) => n === place.node);
+  if (node === undefined) return <Overview study={study} results={results} go={go} />;
+  const slot = results.slots.get(slotKey(node, period.id))!;
   return (
     <main className="screen">
       <div className="content">
-        <h1>Turning movement counts</h1>
-        <div className="row">
-          <Segments label="Period" value={period.id} onPick={(id) => pick({ period: id })}
-            options={periods.map((p) => ({ id: p.id, text: p.name }))} />
-          {all.length <= 4 ? (
-            <Segments label="Intersection" value={String(node)} onPick={(id) => pick({ node: Number(id) })}
-              options={all.map((n) => ({ id: String(n), text: label(n) }))} />
-          ) : (
-            <select aria-label="Intersection" className="auto" value={node} onChange={(e) => pick({ node: Number(e.target.value) })}>
-              {all.map((n) => {
-                const s = results.slots.get(slotKey(n, period.id));
-                return <option key={n} value={n}>{label(n)}{!s ? ' (no count)' : s.checked && s.errors.length === 0 ? ' ✓' : ''}</option>;
-              })}
-            </select>
-          )}
-        </div>
-        {slot
-          ? <SlotCounts {...{ study, results, edit, say, slot }} place={{ ...place, node, period: period.id }} setPlace={setPlace} />
-          : <span className="notice">No count at this intersection. Its volumes are on the Volumes screen.</span>}
+        <Title text={`Counts: ${nodeName(network, node)}`} step="counts" go={go} quiet />
+        <SlotCounts {...{ study, results, files, edit, say, slot, go }} place={{ ...place, node, period: period.id }} setPlace={setPlace} />
       </div>
-      {slot && <Panel study={study} results={results} edit={edit} slot={slot} place={place} />}
+      <Panel study={study} results={results} files={files} edit={edit} slot={slot} place={place} go={go} />
+    </main>
+  );
+}
+
+/** Every intersection in every peak hour. */
+function Overview({ study, results, go }: Pick<Props, 'study' | 'results' | 'go'>) {
+  const { network, periods, nodes, uncounted } = results;
+  const slots = inOrder(results);
+  const next = slots.find((s) => !s.checked);
+  const faulty = slots.filter((s) => s.errors.length > 0).length;
+  const peaks = (id: string) => [...new Set(slots.filter((s) => s.period.id === id && s.peak !== null).map((s) => s.peak!))];
+  const inStudy = uncounted.filter((n) => study.scopeNodes.includes(String(n)));
+  return (
+    <main className="screen">
+      <div className="content">
+        <Title text="Counts" step="counts" go={go} quiet={next !== undefined || faulty > 0} note={`${slots.filter((s) => s.checked).length} of ${slots.length} checked${faulty > 0 ? `, ${faulty} to fix` : ''}`}>
+          {next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked<Icon name="arrow-right" /></button>}
+        </Title>
+        <div className="scroll">
+          <table className="fixed overview" style={{ minWidth: 280 + 170 * periods.length }}>
+            <thead><tr><th>Intersection</th>{periods.map((p) => <th key={p.id} className="num">{p.name}{peaks(p.id).length === 1 ? `, ${formatTime(peaks(p.id)[0]!)}` : ''}, vph</th>)}</tr></thead>
+            <tbody>
+              {nodes.map((n) => (
+                <tr key={n}>
+                  <th scope="row" className="clip" title={nodeName(network, n)}><button type="button" className="link flush" onClick={() => go('counts', { node: n, period: null })}>{n} {nodeName(network, n)}</button></th>
+                  {periods.map((p) => {
+                    const slot = results.slots.get(slotKey(n, p.id))!;
+                    const total = slot.volumes && Object.values(slot.volumes).reduce((a, b) => a + b, 0);
+                    const text = slot.errors.length > 0 ? slot.errors[0]! : slot.checked ? '' : 'Not checked';
+                    return (
+                      <td key={p.id} className={slot.errors.length > 0 ? 'bad' : ''}>
+                        <button type="button" title={slot.errors.join('\n')} aria-label={`${n} ${p.name}: ${text || 'checked'}, ${total ?? 'no'} vph`} onClick={() => go('counts', { node: n, period: p.id })}>
+                          {slot.checked && slot.errors.length === 0 && <span className="tick"><Tick /></span>}<span className="what">{text}</span><span>{total === null ? '–' : total.toLocaleString('en-US')}</span>
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              {inStudy.map((n) => <tr key={n}><th scope="row">{n} {nodeName(network, n)}</th>{periods.map((p) => <td key={p.id} className="bad">No count</td>)}</tr>)}
+            </tbody>
+          </table>
+        </div>
+        <span className="muted">Peak hour total entering each intersection</span>
+      </div>
     </main>
   );
 }
@@ -163,14 +196,16 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
         </Field>
       )}
       <div className="row middle">
-        <Segments label="Sheet" value={sheet} onPick={(s) => setPlace({ ...place, sheet: s, cell: null })} options={SHEETS.map((s) => ({ id: s, text: s }))} />
+        <Segments label="Period" value={slot.period.id} onPick={(id) => setPlace({ ...place, period: id, cell: null })} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
+        <Segments label="Sheet" value={sheet} onPick={(s) => setPlace({ ...place, sheet: s, cell: null })} options={SHEETS.map((s) => ({ id: s, icon: SHEET_ICONS[s], text: s }))} />
         <strong>{slot.peak === null ? 'No peak hour' : `${formatTime(slot.peak)} to ${formatTime(slot.peak + 60)}`}</strong>
+        {slot.peakAtEdge && <span className="notice">Peak hour is the {slot.peakAtEdge} hour counted. The real one can be {slot.peakAtEdge === 'first' ? 'earlier' : 'later'}</span>}
         {slot.dates.length === 1 && <span className="muted">{slot.date}</span>}
       </div>
       {slot.errors.length > 0 && <ul className="problems">{slot.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
 
       {rows.length === 0 ? <span className="notice">No {sheet === 'Trucks' ? 'truck' : sheet === 'Pedestrians' ? 'pedestrian' : 'vehicle'} counts</span> : (
-        <>
+        <div className="stack">
           <div className="bar" role="group" aria-label="Selected cell">
             <strong>{selected ? `${cell.header} at ${formatTime(selected.start)}` : 'No cell selected'}</strong>
             <span role="status">
@@ -180,7 +215,7 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
             </span>
           </div>
           <div className="scroll">
-            <table className="grid" onKeyDown={(e) => gridKeys(e, copyDown)} onPaste={(e) => gridPaste(e, paste)}>
+            <table className="grid" style={{ minWidth: 152 + 52 * columns.length }} onKeyDown={(e) => gridKeys(e, copyDown)} onPaste={(e) => gridPaste(e, paste)}>
               <thead><tr><th scope="col">Start</th>{columns.map((h) => <th key={h} scope="col">{h}</th>)}<th scope="col">Total</th></tr></thead>
               <tbody>
                 {rows.map((r, i) => (
@@ -213,13 +248,16 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
               </tfoot>
             </table>
           </div>
-          <span className="muted">Blue: peak hour. Underlined: edited. Yellow: missing. Ctrl+V paste range, Ctrl+D fill down, Ctrl+Z undo</span>
-        </>
+          <span>Blue: peak hour. Underlined: edited. Yellow: missing.</span>
+          <span className="muted">Ctrl+V paste range, Ctrl+D fill down, Ctrl+Z undo</span>
+        </div>
       )}
       <PeakTable slot={slot} results={results} />
     </>
   );
 }
+
+const SHORT: Record<string, string> = { movement: 'mvmt', approach: 'appr', intersection: 'int' };
 
 function PeakTable({ slot, results }: { slot: Slot; results: Results }) {
   const { volumes, factors } = slot;
@@ -240,32 +278,33 @@ function PeakTable({ slot, results }: { slot: Slot; results: Results }) {
   );
   const factor = (value: (f: ReturnType<typeof of>) => string) => (id: string) => (joined(id) === null ? value(of(id)) : '');
   return (
-    <>
+    <section className="section" aria-label="Peak hour">
       <h2>Peak hour</h2>
       {slot.skipped.length > 0 && (
         <ul className="problems">{slot.skipped.map((s) => <li key={s}>Hour not compared. {s}</li>)}</ul>
       )}
       <div className="scroll">
-        <table className="grid">
+        <table className="grid" style={{ minWidth: 152 + 52 * movements.length }}>
           <thead><tr><th scope="col" aria-label="Value" />{movements.map((m) => <th key={m.id} scope="col">{m.name}</th>)}</tr></thead>
           <tbody>
             {line('Volume', (id) => String(volumes[id]))}
             {line('PHF', factor((f) => f.phf?.toFixed(2) ?? '–'))}
-            {line('PHF basis', (id) => joined(id) ?? of(id).phfRule, true)}
+            {line('PHF basis', (id) => joined(id) ?? SHORT[of(id).phfRule] ?? of(id).phfRule, true)}
             {line('HV %', factor((f) => (f.truckPercent === null ? 'Missing' : `${f.truckPercent}%`)))}
-            {line('HV basis', (id) => joined(id) ?? of(id).truckRule, true)}
+            {line('HV basis', (id) => joined(id) ?? SHORT[of(id).truckRule] ?? of(id).truckRule, true)}
             {line('Peds', factor((f) => (f.pedestrians === null ? 'Not counted' : String(f.pedestrians))))}
           </tbody>
         </table>
       </div>
-    </>
+    </section>
   );
 }
 
-function Panel({ study, results, edit, slot, place }: Pick<Props, 'study' | 'results' | 'edit' | 'place'> & { slot: Slot }) {
+function Panel({ study, results, files, edit, slot, place, go }: Pick<Props, 'study' | 'results' | 'files' | 'edit' | 'place' | 'go'> & { slot: Slot }) {
   const { sheet, cell } = place;
   const file = slot.file?.file;
   const key = slotKey(slot.node, slot.period.id);
+  const next = nextUnchecked(results, slot);
   const row = cell && slot.rows[sheet].find((r) => r.row === cell.row && cell.header in r.values);
   const header = file && row ? fileHeader(file, sheet, row.row, cell.header) : '';
   const k = file && row ? cellKey(file.id, sheet, row.row, header) : null;
@@ -310,14 +349,33 @@ function Panel({ study, results, edit, slot, place }: Pick<Props, 'study' | 'res
                 onChange={(e) => edit((s) => correct(s, original, k, { reason: e.target.value }), `reason ${k}`)} />
             </Field>
             <div className="pair"><span>Used</span><strong>{row.values[cell.header] ?? 'Missing'}</strong></div>
-            <button type="button" disabled={!correction} onClick={restore}>Restore file value</button>
+            <button type="button" disabled={!correction} onClick={restore}><Icon name="undo-2" />Restore file value</button>
           </>
         ) : <span className="muted">No cell selected</span>}
-        <button type="button" className={slot.checked ? 'state good' : 'primary'} aria-pressed={slot.checked}
-          onClick={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: slot.checked ? '' : slot.signature } }))}>
-          {slot.checked ? <><Tick />Checked</> : 'Mark as checked'}
-        </button>
+        {slot.checked && next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked<Icon name="arrow-right" /></button>}
+        {slot.checked
+          ? <Check on set={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: '' } }))}>Checked</Check>
+          : <button type="button" className="primary" onClick={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: slot.signature } }))}><Icon name="check" />Mark as checked</button>}
+        <span className="muted">{[...results.slots.values()].filter((s) => s.checked).length} of {results.slots.size} checked</span>
+        <Existing study={study} results={results} files={files} edit={edit} />
       </div>
     </aside>
+  );
+}
+
+/** The files of the existing scenario, which need no later step. */
+function Existing({ study, results, files, edit }: Pick<Props, 'study' | 'results' | 'files' | 'edit'>) {
+  const mine = files.filter((f) => f.result.scenario.kind === 'existing');
+  const ready = mine.filter((f) => f.signature !== '');
+  const save = () => {
+    const zip = zipSync(Object.fromEntries(ready.map((f) => [f.file.fileName, f.file.bytes!])));
+    download(`${study.name.trim().replace(/[\\/:*?"<>|]/g, '-') || 'Study'} Existing.zip`, zip as Uint8Array<ArrayBuffer>, 'application/zip');
+    edit((s) => ({ ...s, exported: { ...s.exported, ...Object.fromEntries(ready.map((f) => [f.result.key, f.signature])) } }));
+  };
+  return (
+    <section className="card pad" aria-label="Existing scenario">
+      <div className="pair"><h2>Existing scenario</h2><span>{ready.length} of {results.periods.length} ready</span></div>
+      <button type="button" className="outline" disabled={ready.length === 0} onClick={save}><Icon name="download" />Export {ready.length === 1 ? '1 file' : `${ready.length} files`}</button>
+    </section>
   );
 }

@@ -1,6 +1,24 @@
-import { useMemo, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { calculate } from '../study/results.ts';
-import { newStudy, type Study } from '../study/study.ts';
+import { type DevelopmentEntry, type LandUseEntry, newStudy, type Study } from '../study/study.ts';
+
+export const PROPOSED = 'Proposed development';
+
+export const newLandUse = (): LandUseEntry => ({
+  id: crypto.randomUUID(), name: '', code: '', size: '', unit: '', openingYear: '', alreadyCounted: '', source: '', daily: '',
+  net: false, passByInput: 'trips', trips: {}, ite: null,
+});
+
+export const newDevelopment = (kind: DevelopmentEntry['kind'], name: string): DevelopmentEntry => ({
+  id: crypto.randomUUID(), name, kind, capture: false, landUses: [newLandUse()],
+  routing: 'percent', gateways: {}, outside: '', driveways: {}, routes: [], passBy: {},
+});
+
+/** A study with nothing in it but the development it is for. */
+export const blankStudy = (): Study => ({ ...newStudy(), developments: [newDevelopment('site', PROPOSED)] });
+
+/** The study on the screen and the steps to undo, which outlive an error in drawing it. */
+export const kept: { study: Study | null; past: Study[] } = { study: null, past: [] };
 
 interface History {
   study: Study;
@@ -54,10 +72,12 @@ export type Edit = (change: (study: Study) => Study, key?: string) => void;
 
 export function useStudy() {
   const [history, dispatch] = useReducer(reduce, null, (): History => {
-    const study = newStudy();
-    return { study, past: [], future: [], last: null, saved: study };
+    const study = kept.study ?? blankStudy();
+    return { study, past: kept.past, future: [], last: null, saved: kept.study ? newStudy() : study };
   });
   const { study } = history;
+  kept.study = study;
+  kept.past = history.past;
   const results = useMemo(() => calculate(study), [study]);
   const actions = useMemo(
     () => ({
@@ -76,4 +96,15 @@ export function useStudy() {
     canUndo: history.past.length > 0,
     unsaved: study !== history.saved,
   };
+}
+
+/** The value once it has stopped changing for a moment. */
+export function useSettled<T>(value: T, wait: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (value === settled) return;
+    const timer = setTimeout(() => setSettled(value), wait);
+    return () => clearTimeout(timer);
+  }, [value, settled, wait]);
+  return settled;
 }

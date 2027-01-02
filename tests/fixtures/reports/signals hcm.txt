@@ -1,0 +1,36 @@
+﻿HCM 7th Signalized Intersection Summary	2030 Build PM
+1: Main St & 1st Ave	01/15/2030
+
+
+Movement                          		EBL  	EBT  	EBR  	WBL  	WBT  	WBR  	NBL  	NBT  	NBR  	SBL  	SBT  	SBR  
+Lane Configurations               		1    	2>   	0    	0    	<1   	1    	0    	2>   	0    	1    	2    	0    
+Traffic Volume (veh/h)            		110  	420  	60   	25   	0    	45   	1    	610  	40   	95   	505  	0    
+Future Volume (veh/h)             		110  	420  	60   	25   	0    	45   	1    	610  	40   	95   	505  	0    
+V/C Ratio(X)                      		0.71 	0.62 	0.63 	0.31 	0.00 	0.52 	0.66 	0.00 	0.67 	1.04 	0.35 	0.00 
+Unsig. Movement Delay, s/veh      		     	     	     	     	     	     	     	     	     	     	     	     
+LnGrp Delay(d), s/veh             		48.2 	31.5 	31.9 	56.1 	0.0  	57.3 	24.4 	0.0  	25.2 	88.6 	9.7  	0.0  
+LnGrp LOS                         		D    	C    	C    	E    	     	E    	C    	     	C    	F    	A    	     
+Approach Vol, veh/h               		     	590  	     	     	70   	     	     	651  	     	     	600  	     
+Approach Delay, s/veh             		     	34.6 	     	     	56.9 	     	     	24.8 	     	     	22.2 	     
+Approach LOS                      		     	C    	     	     	E    	     	     	C    	     	     	C    	     
+
+Timer - Assigned Phs              		     	2    	     	4    	     	6    	     	8    
+Phs Duration (G+Y+Rc), s          		     	50   	     	40   	     	50   	     	40   
+
+Intersection Summary
+HCM 7th Control Delay, s/veh      				29.3 
+HCM 7th LOS                       				C    
+
+
+Made-up study	Synchro 12 Report
+Nobody	Page 0
+
+HCM 7th Signalized Intersection Summary	2030 Build PM
+2: Diagonal Rd & 2nd Ave	01/15/2030
+
+
+HCM 7th Edition methodology supports speed limits in the range of 25 to 55 mph.
+
+
+Made-up study	Synchro 12 Report
+Nobody	Page 0

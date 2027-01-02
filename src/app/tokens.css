@@ -38,11 +38,17 @@
   --ready-back: #dfe9f8;
   --missing: #5c3800;
   --missing-back: #ffe3a3;
+  --new: #1b6230;
+  --new-back: #e6f4ea;
+  --open: #6330a8;
+  --open-back: #f1eafb;
   --notice-back: #fff4d9;
   --notice-edge: #f5b82e;
 
   /* Map */
   --road: #c2c8d0;
+  --pavement: #59626f;
+  --median: #f5b82e;
   --picked: #c2410c;
   --signal-red: #ef4444;
   --signal-yellow: #fbbf24;

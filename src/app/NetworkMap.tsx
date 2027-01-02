@@ -1,5 +1,6 @@
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Network, NetworkNode } from '../synchro/network.ts';
+import { Icon } from './icons.tsx';
 
 export interface Point {
   x: number;
@@ -39,8 +40,19 @@ export function roadsOf(network: Network): Road[] {
   return [...roads.values()];
 }
 
+/** A map height that leaves room in the window for what is under it. */
+export function useMapHeight(under: number, least: number, most: number): number {
+  const [inside, setWindow] = useState(window.innerHeight);
+  useEffect(() => {
+    const onSize = () => setWindow(window.innerHeight);
+    window.addEventListener('resize', onSize);
+    return () => window.removeEventListener('resize', onSize);
+  }, []);
+  return Math.min(Math.max(inside - under, least), most);
+}
+
 /** The Synchro network, drawn from its node positions. Drag to move, and use the mouse wheel to zoom. */
-export function NetworkMap({ network, height = 520, margin = 60, focus, label, children }: {
+export function NetworkMap({ network, height = 520, margin = 60, focus, label, head, children }: {
   network: Network;
   height?: number;
   /** Room for labels around the network. */
@@ -48,6 +60,8 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, c
   /** Moves here when it changes. */
   focus?: number | undefined;
   label: string;
+  /** The row above the map, which gets the zoom buttons. */
+  head: (zoom: ReactNode) => ReactNode;
   children: (view: MapView) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -58,9 +72,18 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, c
   const nodes = placed(network);
   const [xs, ys] = [nodes.map((n) => n.x), nodes.map((n) => n.y)];
   const [left, right, bottom, top] = nodes.length > 0 ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 1, 0, 1];
-  const fit = Math.min((width - 2 * Math.min(margin + 20, width / 3)) / Math.max(right - left, 1), (height - 2 * Math.min(margin, height / 3)) / Math.max(top - bottom, 1));
+  const fit = Math.min((width - 2 * Math.min(margin + 20, width / 3)) / Math.max(right - left, 1), (height - 2 * Math.min(margin, 0.45 * height)) / Math.max(top - bottom, 1));
+  /** Close enough to see this node apart from the ones around it. */
+  const near = (node: Point & { id: number }, least: number): Camera => {
+    const closest = Math.min(...nodes.filter((n) => n !== node).map((n) => Math.hypot(n.x - node.x, n.y - node.y)));
+    const zoom = Math.max(least, Math.min(100 / Math.max(closest, 1), fit * 8));
+    return { zoom, x: width / 2 - zoom * node.x, y: height / 2 + zoom * node.y };
+  };
   const all: Camera = { zoom: fit, x: width / 2 - (fit * (left + right)) / 2, y: height / 2 + (fit * (top + bottom)) / 2 };
-  const now = camera ?? all;
+  // Starts at the picked intersection where the others would cover it.
+  const first = nodes.find((n) => n.id === focus);
+  const covered = first && nodes.some((n) => n !== first && fit * Math.hypot(n.x - first.x, n.y - first.y) < 30);
+  const now = camera ?? (covered ? near(first, fit) : all);
   const latest = useRef(now);
   latest.current = now;
 
@@ -90,9 +113,7 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, c
     const node = nodes.find((n) => n.id === focus);
     if (!node || shown.current === focus) { shown.current = focus; return; }
     shown.current = focus;
-    const closest = Math.min(...nodes.filter((n) => n !== node).map((n) => Math.hypot(n.x - node.x, n.y - node.y)));
-    const zoom = Math.max(now.zoom, Math.min(100 / Math.max(closest, 1), fit * 8));
-    setCamera({ zoom, x: width / 2 - zoom * node.x, y: height / 2 + zoom * node.y });
+    setCamera(near(node, latest.current.zoom));
   }, [focus]);
 
   const down = (e: PointerEvent) => { drag.current = { from: { x: e.clientX, y: e.clientY }, camera: now, moved: false }; };
@@ -112,24 +133,34 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, c
     return p ? Math.min(...[...points].filter(([id]) => id !== node).map(([, q]) => Math.hypot(q.x - p.x, q.y - p.y))) : 0;
   };
   const hidden = network.nodes.length - nodes.length;
-  return (
-    <div className="card map">
-      <div ref={box} className="canvas" style={{ height }} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }}
-        onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); }}>
-        <svg width={width} height={height} role="group" aria-label={label}>
-          {children({ at, room, roads: roadsOf(network) })}
-          <g transform={`translate(${width - 30} 14)`} aria-label="North is up">
-            <text x="0" y="12" textAnchor="middle" fontWeight="600">N</text>
-            <path d="M0 18L9 42L0 36L-9 42Z" fill="currentColor" />
-          </g>
-        </svg>
-      </div>
-      <div className="row middle zoom">
-        <span className="muted grow">{hidden > 0 ? `${hidden} nodes have no position in Synchro and are not drawn` : 'Drag to move, mouse wheel to zoom'}</span>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(0.8)}>−</button>
-        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
-        <button type="button" onClick={() => setCamera(null)}>Show all</button>
-      </div>
+  const zoom = (
+    <div className="row middle" role="group" aria-label="Zoom">
+      <button type="button" className="square" aria-label="Zoom out" onClick={() => zoomBy(0.8)}>−</button>
+      <button type="button" className="square" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
+      <button type="button" onClick={() => setCamera(all)}><Icon name="maximize" />Show all</button>
     </div>
   );
+  return (
+    <>
+      {head(zoom)}
+      <div className="map">
+        <div ref={box} className="canvas" style={{ height }} onPointerDown={down} onPointerMove={move} onPointerUp={() => { drag.current = null; }}
+          onClickCapture={(e) => { if (drag.current?.moved) e.stopPropagation(); }}>
+          <svg width={width} height={height} role="group" aria-label={label}>
+            {children({ at, room, roads: roadsOf(network) })}
+            <North x={width - 32} />
+          </svg>
+        </div>
+      </div>
+      {hidden > 0 && <span className="muted">{hidden} nodes have no position in Synchro and are not drawn</span>}
+    </>
+  );
 }
+
+export const North = ({ x }: { x: number }) => (
+  <g transform={`translate(${x} 14)`} aria-label="North is up">
+    <rect x="-16" y="-4" width="32" height="52" rx="4" fill="var(--page)" opacity="0.8" />
+    <text x="0" y="12" textAnchor="middle" fontWeight="600">N</text>
+    <path d="M0 18L9 42L0 36L-9 42Z" fill="currentColor" />
+  </g>
+);

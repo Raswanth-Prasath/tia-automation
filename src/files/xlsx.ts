@@ -110,8 +110,8 @@ const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
 const SHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 const HEADER = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
-/** Writes a count template: the header rows, any numbers filled in below them, and DATE and TIME columns formatted for typing. */
-export function writeTemplateXlsx(sheets: readonly Sheet[]): Uint8Array {
+/** Writes sheets with a header row each. The DATE and TIME columns of a count template are formatted for typing. */
+export function writeXlsx(sheets: readonly Sheet[]): Uint8Array {
   const letter = (index: number): string =>
     index < 26 ? String.fromCharCode(65 + index) : letter(Math.floor(index / 26) - 1) + letter(index % 26);
   const sheetXml = ({ rows }: Sheet): string => {
@@ -119,15 +119,18 @@ export function writeTemplateXlsx(sheets: readonly Sheet[]): Uint8Array {
     const styles = headers.map((h) => (h === 'DATE' ? 1 : h === 'TIME' ? 2 : 3));
     const columns = headers.map((h, i) => {
       const style = styles[i];
-      const width = style === 1 ? 12 : style === 2 ? 8 : Math.max(7, h.length + 2);
+      const width = style === 1 ? 12 : style === 2 ? 8 : Math.max(7, h.length + 2, ...rows.slice(1).map((r) => (typeof r[i] === 'string' ? r[i].length + 2 : 0)));
       return `<col min="${i + 1}" max="${i + 1}" width="${width}" style="${style}" customWidth="1"/>`;
     });
     const cells = headers.map((h, i) => `<c r="${letter(i)}1" s="4" t="inlineStr"><is><t>${escapeXml(h)}</t></is></c>`);
     const body = rows.slice(1).map((row, r) => {
-      const values = row.map((v, i) => (typeof v === 'number' ? `<c r="${letter(i)}${r + 2}" s="${styles[i]}"><v>${v}</v></c>` : ''));
+      const values = row.map((v, i) => (typeof v === 'number' ? `<c r="${letter(i)}${r + 2}" s="${styles[i]}"><v>${v}</v></c>`
+        : typeof v === 'string' && v !== '' ? `<c r="${letter(i)}${r + 2}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(v)}</t></is></c>` : ''));
       return `<row r="${r + 2}">${values.join('')}</row>`;
     });
-    return `${HEADER}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>${columns.join('')}</cols><sheetData><row r="1">${cells.join('')}</row>${body.join('')}</sheetData></worksheet>`;
+    // The count template keeps its first three columns in view.
+    const pane = headers.includes('TIME') ? 'xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight"' : 'ySplit="1" topLeftCell="A2" activePane="bottomLeft"';
+    return `${HEADER}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ${pane} state="frozen"/></sheetView></sheetViews><cols>${columns.join('')}</cols><sheetData><row r="1">${cells.join('')}</row>${body.join('')}</sheetData></worksheet>`;
   };
   const format = (numberFormat: number, font = 0) =>
     `<xf numFmtId="${numberFormat}" fontId="${font}" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>`;

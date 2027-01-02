@@ -5,7 +5,7 @@ import type { FutureYear, Study } from '../../src/study/study.ts';
 import { countFile, DATE, networkFile, study } from './fixture.ts';
 
 const year = (change: Partial<FutureYear> = {}): FutureYear => ({
-  id: 'y1', year: '2040', rate: '2', method: 'compounded', source: '', network: 'n1', confirmed: '', ...change,
+  id: 'y1', name: '', after: null, year: '2040', rate: '2', method: 'compounded', source: '', network: 'n1', confirmed: '', ...change,
 });
 const future = (change: Partial<Study> = {}) => calculate(study(change)).future;
 
@@ -32,18 +32,18 @@ describe('growth to a future year', () => {
     expect(future({ futureYears: [year()], countFiles: [{ ...file, sheets: [{ name: 'Vehicles', rows }, ...file.sheets.slice(1)] }] }).years[0]!.totals).toEqual([]);
   });
 
-  it('has to be confirmed again when the year, rate, method or count year changes', () => {
+  it('has to be confirmed again when the rate or method changes, but not the years from Scope', () => {
     const confirmed = future({ futureYears: [year()] }).years[0]!.signature;
     const isConfirmed = (change: Partial<FutureYear>, s: Partial<Study> = {}) => future({ ...s, futureYears: [year({ confirmed, ...change })] }).years[0]!.confirmed;
     expect(isConfirmed({ source: 'Agency study' })).toBe(true);
-    expect([isConfirmed({ year: '2041' }), isConfirmed({ rate: '2.1' }), isConfirmed({ method: 'linear' }), isConfirmed({}, { countYear: '2029' })]).toEqual([false, false, false, false]);
+    expect([isConfirmed({ year: '2041' }), isConfirmed({ rate: '2.1' }), isConfirmed({ method: 'linear' }), isConfirmed({}, { countYear: '2029' })]).toEqual([true, false, false, true]);
   });
 
   it.each([
     [{ year: '' }, 'year missing'],
     [{ year: '2029' }, 'year must not be before 2030'],
     [{ rate: '' }, 'growth rate missing'],
-    [{ rate: '2%' }, 'growth rate missing'],
+    [{ rate: 'two' }, 'growth rate: "two" is not a number'],
     [{ rate: '150' }, 'growth rate must be under 100%'],
     [{ network: null }, 'Synchro network not assigned'],
   ])('lists what is wrong with %j', (change, message) => {

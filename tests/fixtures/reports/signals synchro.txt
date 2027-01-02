@@ -1,0 +1,69 @@
+﻿Lanes, Volumes, Timings	2030 Build PM
+1: Main St & 1st Ave	01/15/2030
+
+
+Lane Group                        		EBL  	EBT  	EBR  	WBL  	WBT  	WBR  	NBL  	NBT  	NBR  	SBL  	SBT  	SBR  
+Lane Configurations               		1    	2>   	0    	0    	<1   	1    	0    	2>   	0    	1    	2    	0    
+Traffic Volume (vph)              		110  	420  	60   	25   	0    	45   	1    	610  	40   	95   	505  	0    
+Future Volume (vph)               		110  	420  	60   	25   	0    	45   	1    	610  	40   	95   	505  	0    
+Storage Length (ft)               		150  	     	     	     	     	     	     	     	     	125  	     	     
+v/c Ratio                         		0.69 	0.6  	     	     	0.33 	0.29 	     	0.58 	     	1.08 	0.33 	     
+Control Delay (s/veh)             		46.9 	30.2 	     	     	61.5 	12.4 	     	19.8 	     	91.3 	8.8  	     
+Queue Delay                       		0.0  	0.0  	     	     	0.0  	0.0  	     	0.0  	     	0.0  	0.0  	     
+Total Delay (s/veh)               		46.9 	30.2 	     	     	61.5 	12.4 	     	19.8 	     	91.3 	8.8  	     
+LOS                               		D    	C    	     	     	E    	B    	     	B    	     	F    	A    	     
+Approach Delay (s/veh)            		     	33.2 	     	     	29.9 	     	     	19.8 	     	     	21.8 	     
+Approach LOS                      		     	C    	     	     	C    	     	     	B    	     	     	C    	     
+Queue Length 50th (ft)            		60   	118  	     	     	15   	0    	     	160  	     	~71  	84   	     
+Queue Length 95th (ft)            		121  	175  	     	     	44   	29   	     	m231 	     	#188 	122  	     
+Internal Link Dist (ft)           		     	420  	     	     	420  	     	     	420  	     	     	420  	     
+Turn Bay Length (ft)              		150  	     	     	     	     	     	     	     	     	125  	     	     
+
+Intersection Summary
+Area Type:                        	Other
+Cycle Length: 90
+Control Type: Actuated-Coordinated
+Maximum v/c Ratio: 1.08
+Intersection Signal Delay (s/veh): 26.0					Intersection LOS: C
+Analysis Period (min) 15
+#    95th percentile volume exceeds capacity, queue may be longer.
+     Queue shown is maximum after two cycles.
+
+
+Made-up study	Synchro 12 Report
+Nobody	Page 0
+
+Lanes, Volumes, Timings	2030 Build PM
+2: Diagonal Rd & 2nd Ave	01/15/2030
+
+
+Lane Group                        		SEL  	SET  	SER  	NEL  	NET  	NER  
+Lane Configurations               		1    	2>   	0    	1    	2>   	0    
+Traffic Volume (vph)              		80   	300  	20   	55   	410  	35   
+Future Volume (vph)               		80   	300  	20   	55   	410  	35   
+Storage Length (ft)               		100  	     	     	90   	     	     
+v/c Ratio                         		0.4  	0.5  	     	0.6  	0.7  	     
+Control Delay (s/veh)             		21.3 	17.7 	     	36.2 	40.5 	     
+Queue Delay                       		0.0  	0.0  	     	0.0  	0.0  	     
+Total Delay (s/veh)               		21.3 	17.7 	     	36.2 	40.5 	     
+LOS                               		C    	B    	     	D    	D    	     
+Approach Delay (s/veh)            		     	18.4 	     	     	40.0 	     
+Approach LOS                      		     	B    	     	     	D    	     
+Queue Length 50th (ft)            		40   	90   	     	66   	130  	     
+Queue Length 95th (ft)            		70   	85   	     	99   	#212 	     
+Internal Link Dist (ft)           		     	420  	     	     	420  	     
+Turn Bay Length (ft)              		100  	     	     	90   	     	     
+
+Intersection Summary
+Area Type:                        	Other
+Cycle Length: 90
+Control Type: Actuated-Coordinated
+Maximum v/c Ratio: 1.08
+Intersection Signal Delay (s/veh): 29.8					Intersection LOS: C
+Analysis Period (min) 15
+#    95th percentile volume exceeds capacity, queue may be longer.
+     Queue shown is maximum after two cycles.
+
+
+Made-up study	Synchro 12 Report
+Nobody	Page 0
