@@ -6,10 +6,11 @@ import { nodeName, type Results } from '../study/results.ts';
 import { addYear, intersectionsOf, type Scope as ScopeResult, setYear } from '../study/scope.ts';
 import type { Agency, Study, TypedIntersection } from '../study/study.ts';
 import { NetworkMap } from './NetworkMap.tsx';
-import { Check, Chip, Cross, download, Drop, Field, Section, Segments, Title } from './parts.tsx';
+import { Check, Chip, Cross, download, Drop, Field, Section, Segments, Title, VIEWS } from './parts.tsx';
 import type { Go } from './place.ts';
 import { readUpload } from './upload.ts';
 import type { Edit } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -86,7 +87,7 @@ export function Scope({ study, results, scope, edit, say, go }: Props) {
               </div>
               {warnings.length > 0 && <ul className="problems">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
               <div className="row middle">
-                {!opening && <button type="button" onClick={() => edit((s) => addYear(s, { name: 'Opening year', year: '', after: 0 }))}>Add opening year</button>}
+                {!opening && <button type="button" onClick={() => edit((s) => addYear(s, { name: 'Opening year', year: '', after: 0 }))}><Icon name="plus" />Add opening year</button>}
                 <span>Years after opening</span>
                 {[5, 10, 20].map((after) => {
                   const on = study.futureYears.some((y) => y.after === after);
@@ -96,7 +97,7 @@ export function Scope({ study, results, scope, edit, say, go }: Props) {
                       : addYear(s, { name: `${after} years after opening`, year: String(openingYear! + after), after })))}>+{after}</button>
                   );
                 })}
-                <button type="button" onClick={() => edit((s) => addYear(s, { name: 'Custom year', year: '', after: null }))}>Add custom year</button>
+                <button type="button" onClick={() => edit((s) => addYear(s, { name: 'Custom year', year: '', after: null }))}><Icon name="plus" />Add custom year</button>
               </div>
             </Section>
             <Section title="Counts to order" note={`${counted.length} to count`} tools={<button type="button" className="link flush" onClick={() => go('trips')}>Change peak hours</button>}>
@@ -110,8 +111,8 @@ export function Scope({ study, results, scope, edit, say, go }: Props) {
                 </table>
               </div>
               <div className="row">
-                <button type="button" disabled={counted.length === 0 || periods.length === 0} onClick={saveRequest}>Export count request</button>
-                <button type="button" onClick={saveScope}>Export scope for the agency</button>
+                <button type="button" disabled={counted.length === 0 || periods.length === 0} onClick={saveRequest}><Icon name="download" />Export count request</button>
+                <button type="button" onClick={saveScope}><Icon name="download" />Export scope for the agency</button>
               </div>
               <Check on={study.scopeAgreed === scope.signature} set={(on) => edit((s) => ({ ...s, scopeAgreed: on ? scope.signature : '' }))}>Scope agreed with the agency</Check>
             </Section>
@@ -141,7 +142,7 @@ function Limits({ study, scope, edit }: Pick<Props, 'study' | 'scope' | 'edit'>)
       <div className="row middle">
         <strong>{summary}</strong><span className="fill" />
         {(agency.type !== '' || (!reached && suggested !== '')) && <Chip good={agency.type !== ''}>{agency.type || suggested}</Chip>}
-        <button type="button" aria-expanded={open} onClick={() => setOpened(!open)}>{open ? 'Hide limits' : 'Agency limits'}</button>
+        <button type="button" aria-expanded={open} onClick={() => setOpened(!open)}><Icon name="ruler" />{open ? 'Hide limits' : 'Agency limits'}</button>
       </div>
       {open && (
         <>
@@ -181,7 +182,7 @@ function Limits({ study, scope, edit }: Pick<Props, 'study' | 'scope' | 'edit'>)
                   </tbody>
                 </table>
               )}
-              <div><button type="button" onClick={() => set({ limits: [...agency.limits, { id: crypto.randomUUID(), from: '', type: '' }] })}>Add limit</button></div>
+              <div><button type="button" onClick={() => set({ limits: [...agency.limits, { id: crypto.randomUUID(), from: '', type: '' }] })}><Icon name="plus" />Add limit</button></div>
             </div>
           </div>
           <div className="row">
@@ -198,7 +199,7 @@ function Limits({ study, scope, edit }: Pick<Props, 'study' | 'scope' | 'edit'>)
 }
 
 function Intersections({ study, results, scope, edit, say }: Omit<Props, 'go'>) {
-  const [view, setView] = useState<'map' | 'table'>('map');
+  const [view, setView] = useState<'map' | 'both' | 'table'>('map');
   const { network } = results;
   const file = study.networks.find((n) => n.id === study.existingNetwork);
   const nodes = intersectionsOf(network);
@@ -228,14 +229,14 @@ function Intersections({ study, results, scope, edit, say }: Omit<Props, 'go'>) 
     <>
       <div className="heading">
         <h2>Study intersections</h2><span className="muted">{plural(scope.intersections.length, 'intersection')}</span><span className="fill" />
-        {file && <Segments label="View" value={view} onPick={setView} options={[{ id: 'map', text: 'Map' }, { id: 'table', text: 'Table' }]} />}
+        {file && <Segments label="View" value={view} onPick={setView} options={VIEWS.filter((v) => v.id !== 'both')} />}
         {zoom}
       </div>
       {file && (
         <div className="row middle">
           <strong>{file.name}</strong><span className="muted">{plural(nodes.length, 'intersection')}</span>
           <Drop accept=".csv" button="Replace file" add={read} />
-          <button type="button" onClick={remove}>Remove file</button>
+          <button type="button" onClick={remove}><Icon name="trash-2" />Remove file</button>
         </div>
       )}
     </>
@@ -318,7 +319,7 @@ function Intersections({ study, results, scope, edit, say }: Omit<Props, 'go'>) 
           </table>
         </div>
       )}
-      <div><button type="button" onClick={() => edit((s) => ({ ...s, typedIntersections: [...s.typedIntersections, { id: crypto.randomUUID(), name: '', counted: !network }] }))}>Add intersection</button></div>
+      <div><button type="button" onClick={() => edit((s) => ({ ...s, typedIntersections: [...s.typedIntersections, { id: crypto.randomUUID(), name: '', counted: !network }] }))}><Icon name="plus" />Add intersection</button></div>
     </section>
   );
 }

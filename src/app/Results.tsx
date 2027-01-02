@@ -8,6 +8,7 @@ import type { ReportFile, Study } from '../study/study.ts';
 import { Chip, Cross, Drop, Section, Title } from './parts.tsx';
 import type { Go, Outcome } from './place.ts';
 import type { Edit } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 const KINDS: [ReportKind, string][] = [['hcm signal', 'HCM 7th Signalized'], ['synchro', 'Lanes, Volumes, Timings'], ['hcm twsc', 'HCM 7th TWSC'], ['hcm awsc', 'HCM 7th AWSC']];
 const CONTROL = { signal: 'Signal', 'two-way stop': 'Two-way stop', 'all-way stop': 'All-way stop' };
@@ -88,7 +89,7 @@ export function Results({ study, edit, go, say, outcome }: { study: Study; edit:
         </Title>
         {scenarios.length === 0 ? <span className="notice">No scenarios yet. Add the study years on Scope and the counts on Setup.</span> : (
           <>
-            <Section title="Synchro reports" tools={study.reports.length > 0 && <button type="button" onClick={() => edit((s) => ({ ...s, reports: [], reportTitles: {} }))}>Clear reports</button>}>
+            <Section title="Synchro reports" tools={study.reports.length > 0 && <button type="button" onClick={() => edit((s) => ({ ...s, reports: [], reportTitles: {} }))}><Icon name="trash-2" />Clear reports</button>}>
               <Drop accept=".txt" multiple add={(files) => void add(files)}>Drop Synchro reports (.txt) here, or <u>browse</u></Drop>
               {study.reports.length === 0 && <span className="muted">Export from each scenario: HCM 7th Signalized, HCM 7th TWSC, and Lanes, Volumes, Timings</span>}
               {study.reports.length > 0 && (

@@ -9,6 +9,7 @@ import { type CellAt, gridKeys, gridPaste } from './grid.ts';
 import { Check, Chip, Field, Title } from './parts.tsx';
 import type { Go } from './place.ts';
 import { type Edit, newDevelopment, newLandUse, PROPOSED } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 const show = (value: number | null | undefined): string => (value === null || value === undefined ? '–' : String(+value.toFixed(1)));
 /** A total, or nothing while a part is missing. */
@@ -124,8 +125,8 @@ export function Trips({ study, results, plan, edit, go, say }: { study: Study; r
                         {missing > 0 && <Chip good={false}>{missing} missing</Chip>}
                         <span className="fill" />
                         {gross && <Check on={d.capture} set={(capture) => changeDevelopment(d.id, { capture })}>Internal capture</Check>}
-                        <button type="button" aria-label={`Add land use to ${d.name}`} onClick={() => addUse(d, { ...newLandUse(), openingYear: d.landUses.at(-1)?.openingYear ?? '', source: d.landUses.at(-1)?.source ?? '' })}>Add land use</button>
-                        {!isSite && <button type="button" aria-label={`Remove ${d.name}`} onClick={() => edit((s) => ({ ...s, developments: s.developments.filter((x) => x.id !== d.id) }))}>Remove</button>}
+                        <button type="button" aria-label={`Add land use to ${d.name}`} onClick={() => addUse(d, { ...newLandUse(), openingYear: d.landUses.at(-1)?.openingYear ?? '', source: d.landUses.at(-1)?.source ?? '' })}><Icon name="plus" />Add land use</button>
+                        {!isSite && <button type="button" aria-label={`Remove ${d.name}`} onClick={() => edit((s) => ({ ...s, developments: s.developments.filter((x) => x.id !== d.id) }))}><Icon name="trash-2" />Remove</button>}
                       </div>
                     </th>
                   </tr>
@@ -158,15 +159,15 @@ export function Trips({ study, results, plan, edit, go, say }: { study: Study; r
             {errors.map((e) => <li key={e}>{e}</li>)}
             {out.map((o) => {
               const text = `${o.d.name.trim() || 'Development'}, ${o.u.name.trim() || 'land use'}: ${o.text}`;
-              return <li key={o.u.id}><span className="grow">{text}</span><button type="button" aria-label={`Confirm: ${text}`} onClick={() => edit((s) => confirmOutside(s, o.u.id, o.signature))}>Confirm</button></li>;
+              return <li key={o.u.id}><span className="grow">{text}</span><button type="button" aria-label={`Confirm: ${text}`} onClick={() => edit((s) => confirmOutside(s, o.u.id, o.signature))}><Icon name="check" />Confirm</button></li>;
             })}
           </ul>
         )}
         <div className="row middle">
-          {!developments.some((d) => d.kind === 'site') && <button type="button" className="primary" onClick={() => addDevelopment(newDevelopment('site', PROPOSED), true)}>Add proposed development</button>}
-          <button type="button" onClick={() => addDevelopment(newDevelopment('other', `Development ${letter}`.trim()))}>Add development</button>
-          <button type="button" disabled={!on} onClick={() => addUse(on!.d, { ...structuredClone(on!.u), id: crypto.randomUUID() }, on!.d.landUses.indexOf(on!.u) + 1)}>Duplicate row</button>
-          <button type="button" disabled={!on || on.d.landUses.length === 1} onClick={() => changeDevelopment(on!.d.id, { landUses: on!.d.landUses.filter((u) => u !== on!.u) })}>Remove row</button>
+          {!developments.some((d) => d.kind === 'site') && <button type="button" className="primary" onClick={() => addDevelopment(newDevelopment('site', PROPOSED), true)}><Icon name="plus" />Add proposed development</button>}
+          <button type="button" onClick={() => addDevelopment(newDevelopment('other', `Development ${letter}`.trim()))}><Icon name="plus" />Add development</button>
+          <button type="button" disabled={!on} onClick={() => addUse(on!.d, { ...structuredClone(on!.u), id: crypto.randomUUID() }, on!.d.landUses.indexOf(on!.u) + 1)}><Icon name="copy" />Duplicate row</button>
+          <button type="button" disabled={!on || on.d.landUses.length === 1} onClick={() => changeDevelopment(on!.d.id, { landUses: on!.d.landUses.filter((u) => u !== on!.u) })}><Icon name="trash-2" />Remove row</button>
           <span className="muted">Ctrl+V paste range, Ctrl+D fill down, Ctrl+Z undo</span>
         </div>
         {on && <Details key={on.u.id} development={on.d} use={on.u} periods={periods} countYear={results.future.countYear}
@@ -241,7 +242,7 @@ function Details({ development, use, periods, countYear, change }: {
       {changed && (
         <div className="row middle notice">
           <span className="grow">Trips are for ITE code {use.ite!.code}, {use.ite!.size} {use.ite!.unit}</span>
-          <button type="button" onClick={() => change(() => ({ ite: null }))}>Keep these trips</button>
+          <button type="button" onClick={() => change(() => ({ ite: null }))}><Icon name="check" />Keep these trips</button>
         </div>
       )}
       {development.capture && !use.net && (

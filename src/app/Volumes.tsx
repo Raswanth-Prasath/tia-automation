@@ -7,8 +7,9 @@ import type { Volumes as VolumeTable } from '../volumes/volumes.ts';
 import { ANGLE, ARROW, ARROWS, Signal, Stop } from './arrows.tsx';
 import { Lanes } from './Lanes.tsx';
 import { type MapView, NetworkMap, type Point, useMapHeight } from './NetworkMap.tsx';
-import { Check, Issues, Segments, Title } from './parts.tsx';
+import { Check, Issues, Segments, Title, VIEWS } from './parts.tsx';
 import type { Go } from './place.ts';
+import { Icon } from './icons.tsx';
 
 /** How each period is written on the map. */
 const MARKS: Record<string, [string, string]> = { am: ['', ''], mid: ['(', ')'], pm: ['[', ']'], sat: ['{', '}'], sun: ['<', '>'], school: ['|', '|'] };
@@ -98,7 +99,7 @@ export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
         ))}
       </div>}
       <span className="fill" />
-      {zoom && <button type="button" aria-expanded={legend} onClick={() => setLegend(!legend)}>Legend</button>}
+      {zoom && <button type="button" aria-expanded={legend} onClick={() => setLegend(!legend)}><Icon name="list" />Legend</button>}
       {zoom}
     </div>
   );
@@ -134,7 +135,7 @@ export function Volumes({ study, results, plan, scenarios, lanes, goTo, go }: {
     <main className="screen">
       <div className="content tight">
         <Title text="Turning movement volumes" step="volumes" go={go}>
-          <Segments label="View" value={view} onPick={setView} options={[{ id: 'map', text: 'Map' }, { id: 'both', text: 'Both' }, { id: 'table', text: 'Table' }]} />
+          <Segments label="View" value={view} onPick={setView} options={VIEWS} />
         </Title>
         {view === 'table' ? tools(null) : (
           <div className="overmap">

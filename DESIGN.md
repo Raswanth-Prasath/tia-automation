@@ -26,7 +26,7 @@ Widths are free, because they depend on the content.
 
 Every screen uses the same grid, so moving between steps shifts nothing.
 
-- The sidebar is 232 px wide. Step numbers start at 24 px and step names at 48 px.
+- The sidebar is 232 px wide. Step symbols start at 24 px, step numbers at 48 px and step names at 64 px.
 - Everything in the content area starts at the same left edge, 24 px from the sidebar. The study name in the top bar lines up with it.
 - Padding of the page and of the side panel: 16 px above, 24 px at the sides and below. The side panel is 320 px, or 360 px on Pending.
 - The title row is 32 px high, with the button for the next step at its right end. 16 px below it, or 8 px where a map or table follows.
@@ -46,6 +46,9 @@ One job each. Don't use a color for a second meaning.
 | Box borders, table lines | `--box-line`, `--table-line` |
 | Page, gray areas | `--page`, `--gray` |
 | Main button, links, selected cell | `--blue` |
+| New, top bar only | `--new` on `--new-back` |
+| Open, top bar only | `--open` on `--open-back` |
+| Save, top bar only | `--ready` on `--ready-back` |
 | Ready, peak hour | `--ready` on `--ready-back` |
 | Missing value | `--missing` on `--missing-back` |
 | Notice | `--ink` on `--notice-back`, with `--notice-edge` |
@@ -54,6 +57,14 @@ One job each. Don't use a color for a second meaning.
 | Signal and stop sign symbols | Their real colors |
 
 Never show a state by color alone. Say it in words too.
+
+## Symbols
+
+The symbols are Lucide icons, in `src/app/icons.tsx`. The same action has the same symbol on every screen.
+
+- A symbol stands beside its label and never replaces it. Only the small remove buttons in table rows are a symbol alone.
+- 16 px in buttons, tabs and the sidebar, 20 px in the screen title and where files are dropped.
+- Peak hours, intersection names and text links have none.
 
 ## Wording
 

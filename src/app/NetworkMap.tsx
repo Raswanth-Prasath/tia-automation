@@ -1,5 +1,6 @@
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Network, NetworkNode } from '../synchro/network.ts';
+import { Icon } from './icons.tsx';
 
 export interface Point {
   x: number;
@@ -136,7 +137,7 @@ export function NetworkMap({ network, height = 520, margin = 60, focus, label, h
     <div className="row middle" role="group" aria-label="Zoom">
       <button type="button" className="square" aria-label="Zoom out" onClick={() => zoomBy(0.8)}>−</button>
       <button type="button" className="square" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
-      <button type="button" onClick={() => setCamera(all)}>Show all</button>
+      <button type="button" onClick={() => setCamera(all)}><Icon name="maximize" />Show all</button>
     </div>
   );
   return (

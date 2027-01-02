@@ -19,6 +19,7 @@ import { type CellAt, gridKeys, gridPaste } from './grid.ts';
 import { Check, download, Field, Segments, Tick, Title } from './parts.tsx';
 import type { Go, Place } from './place.ts';
 import type { Edit } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 interface Props {
   study: Study;
@@ -51,6 +52,8 @@ export function nextUnchecked(results: Results, after: Slot): Slot | undefined {
   const at = all.indexOf(after);
   return [...all.slice(at + 1), ...all.slice(0, at)].find((s) => !s.checked);
 }
+
+const SHEET_ICONS = { Vehicles: 'car', Trucks: 'truck', Pedestrians: 'person-standing' } as const;
 
 export function Counts({ study, results, files, edit, place, setPlace, say, go }: Props) {
   const { network, periods, nodes } = results;
@@ -91,7 +94,7 @@ function Overview({ study, results, go }: Pick<Props, 'study' | 'results' | 'go'
     <main className="screen">
       <div className="content">
         <Title text="Counts" step="counts" go={go} quiet={next !== undefined || faulty > 0} note={`${slots.filter((s) => s.checked).length} of ${slots.length} checked${faulty > 0 ? `, ${faulty} to fix` : ''}`}>
-          {next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked</button>}
+          {next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked<Icon name="arrow-right" /></button>}
         </Title>
         <div className="scroll">
           <table className="fixed overview" style={{ minWidth: 280 + 170 * periods.length }}>
@@ -194,7 +197,7 @@ function SlotCounts({ study, results, edit, say, slot, place, setPlace }: Props 
       )}
       <div className="row middle">
         <Segments label="Period" value={slot.period.id} onPick={(id) => setPlace({ ...place, period: id, cell: null })} options={results.periods.map((p) => ({ id: p.id, text: p.name }))} />
-        <Segments label="Sheet" value={sheet} onPick={(s) => setPlace({ ...place, sheet: s, cell: null })} options={SHEETS.map((s) => ({ id: s, text: s }))} />
+        <Segments label="Sheet" value={sheet} onPick={(s) => setPlace({ ...place, sheet: s, cell: null })} options={SHEETS.map((s) => ({ id: s, icon: SHEET_ICONS[s], text: s }))} />
         <strong>{slot.peak === null ? 'No peak hour' : `${formatTime(slot.peak)} to ${formatTime(slot.peak + 60)}`}</strong>
         {slot.peakAtEdge && <span className="notice">Peak hour is the {slot.peakAtEdge} hour counted. The real one can be {slot.peakAtEdge === 'first' ? 'earlier' : 'later'}</span>}
         {slot.dates.length === 1 && <span className="muted">{slot.date}</span>}
@@ -346,13 +349,13 @@ function Panel({ study, results, files, edit, slot, place, go }: Pick<Props, 'st
                 onChange={(e) => edit((s) => correct(s, original, k, { reason: e.target.value }), `reason ${k}`)} />
             </Field>
             <div className="pair"><span>Used</span><strong>{row.values[cell.header] ?? 'Missing'}</strong></div>
-            <button type="button" disabled={!correction} onClick={restore}>Restore file value</button>
+            <button type="button" disabled={!correction} onClick={restore}><Icon name="undo-2" />Restore file value</button>
           </>
         ) : <span className="muted">No cell selected</span>}
-        {slot.checked && next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked</button>}
+        {slot.checked && next && <button type="button" className="primary" onClick={() => go('counts', { node: next.node, period: next.period.id })}>Open next unchecked<Icon name="arrow-right" /></button>}
         {slot.checked
           ? <Check on set={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: '' } }))}>Checked</Check>
-          : <button type="button" className="primary" onClick={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: slot.signature } }))}>Mark as checked</button>}
+          : <button type="button" className="primary" onClick={() => edit((s) => ({ ...s, checked: { ...s.checked, [key]: slot.signature } }))}><Icon name="check" />Mark as checked</button>}
         <span className="muted">{[...results.slots.values()].filter((s) => s.checked).length} of {results.slots.size} checked</span>
         <Existing study={study} results={results} files={files} edit={edit} />
       </div>
@@ -372,7 +375,7 @@ function Existing({ study, results, files, edit }: Pick<Props, 'study' | 'result
   return (
     <section className="card pad" aria-label="Existing scenario">
       <div className="pair"><h2>Existing scenario</h2><span>{ready.length} of {results.periods.length} ready</span></div>
-      <button type="button" className="outline" disabled={ready.length === 0} onClick={save}>Export {ready.length === 1 ? '1 file' : `${ready.length} files`}</button>
+      <button type="button" className="outline" disabled={ready.length === 0} onClick={save}><Icon name="download" />Export {ready.length === 1 ? '1 file' : `${ready.length} files`}</button>
     </section>
   );
 }

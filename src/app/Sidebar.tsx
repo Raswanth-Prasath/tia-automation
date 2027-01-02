@@ -5,6 +5,7 @@ import { slotKey, type Study } from '../study/study.ts';
 import type { ToDo } from '../study/todo.ts';
 import { Tick } from './parts.tsx';
 import type { Go, Place } from './place.ts';
+import { Icon, STEP_ICONS } from './icons.tsx';
 
 const Count = ({ n }: { n: number }) => (n > 0 ? <span className="count" aria-label={`${n} pending`}>{n}</span> : null);
 
@@ -40,7 +41,7 @@ export function Sidebar({ study, results, scope, toDo, resultsRead, place, go }:
   return (
     <nav aria-label="Study steps">
       <button type="button" className="step" aria-current={place.screen === 'todo' ? 'step' : undefined} onClick={() => go('todo')}>
-        <span className="fill">Pending</span><Count n={toDo.length} />
+        <Icon name="clock-alert" /><span className="fill">Pending</span><Count n={toDo.length} />
       </button>
       {(Object.keys(STEPS) as Step[]).map((step, i) => {
         const n = of(step).length;
@@ -49,7 +50,7 @@ export function Sidebar({ study, results, scope, toDo, resultsRead, place, go }:
         return (
           <div key={step} className="steps">
             <button type="button" className="step" aria-current={on ? 'step' : undefined} onClick={() => go(step)}>
-              <span className="no">{i + 1}</span><span className="fill">{STEPS[step]}</span>
+              <Icon name={STEP_ICONS[step]} /><span className="no">{i + 1}</span><span className="fill">{STEPS[step]}</span>
               <Count n={n} />
               {n === 0 && step === 'scope' && !scope.agreed && <span className="note">Not agreed</span>}
               {n === 0 && worked[step] && <span className="tick"><Tick /></span>}

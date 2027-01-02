@@ -9,6 +9,7 @@ import { Chip, Confirmed, Cross, download, Drop, Field, Section, Title } from '.
 import type { Go } from './place.ts';
 import { readUpload, type Upload } from './upload.ts';
 import type { Edit } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 interface Props {
   study: Study;
@@ -193,7 +194,7 @@ function Template({ results, say }: { results: Results; say: Props['say'] }) {
             <option value="periods">Peak periods above</option>
           </select>
         </Field>
-        <button type="button" className="outline" onClick={save}>Download template</button>
+        <button type="button" className="outline" onClick={save}><Icon name="download" />Download template</button>
       </div>
       <span className="muted">{nodes.length === 0 ? 'INTID is blank. Add the Synchro network first to fill it in' : `INTID: ${nodes.join(', ')}`}. Leave rows blank where nothing was counted</span>
     </section>

@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { downloadStudy } from './parts.tsx';
 import { kept } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 /** Shows an error in the tool itself, with the study still there to save. */
 export class Broken extends Component<{ children: ReactNode }, { message: string | null }> {
@@ -24,8 +25,8 @@ export class Broken extends Component<{ children: ReactNode }, { message: string
         <h1>This screen stopped working</h1>
         <span>The study is still open. Save it before you go on.</span>
         <div className="row">
-          <button type="button" className="primary" onClick={() => kept.study && downloadStudy(kept.study)}>Save study</button>
-          {kept.past.length > 0 && <button type="button" onClick={this.undo}>Undo last change</button>}
+          <button type="button" className="primary" onClick={() => kept.study && downloadStudy(kept.study)}><Icon name="save" />Save study</button>
+          {kept.past.length > 0 && <button type="button" onClick={this.undo}><Icon name="undo-2" />Undo last change</button>}
           <button type="button" onClick={() => this.setState({ message: null })}>Back to the study</button>
         </div>
         <span className="muted">Error: {this.state.message}</span>

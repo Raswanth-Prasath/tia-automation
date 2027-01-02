@@ -7,6 +7,7 @@ import type { Improvement, Study } from '../study/study.ts';
 import { Cross, download, Field, Issues, Title } from './parts.tsx';
 import type { Go, Outcome } from './place.ts';
 import type { Edit } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 const RECORD: Record<MergeRecord, string> = { Volume: 'Volume', PHF: 'PHF', HeavyVehicles: 'HV %', Peds: 'Peds' };
 
@@ -69,7 +70,7 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
     <main className="screen">
       <div className="content">
         <Title text="Export to Synchro" step="export" go={go} note={ready.length > 0 && `${ready.filter(merged).length} of ${ready.length} merged`}>
-          {ready.length > 0 && <button type="button" className="primary" onClick={all}>Export {left.length === 0 ? 'all again' : ready.length === 1 ? '1 file' : `${ready.length} files`}</button>}
+          {ready.length > 0 && <button type="button" className="primary" onClick={all}><Icon name="download" />Export {left.length === 0 ? 'all again' : ready.length === 1 ? '1 file' : `${ready.length} files`}</button>}
         </Title>
         {scenarios.length === 0 && <span className="notice">No scenarios yet. Add the study years on Scope and the counts on Setup.</span>}
         {ready.length > 0 && (
@@ -92,7 +93,7 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
         )}
         {closed.length > 0 && <ul className="problems">{closed.map((c) => <li key={c}>{c}</li>)}</ul>}
         {blocked > 0 && (
-          <div className="row middle"><strong>{blocked} {blocked === 1 ? 'file' : 'files'} blocked</strong><button type="button" onClick={() => go('todo')}>Open Pending</button></div>
+          <div className="row middle"><strong>{blocked} {blocked === 1 ? 'file' : 'files'} blocked</strong><button type="button" onClick={() => go('todo')}><Icon name="clock-alert" />Open Pending</button></div>
         )}
         <Improvements study={study} results={results} edit={edit} />
       </div>
@@ -107,9 +108,9 @@ export function Export({ study, results, outcome, edit, go, goTo }: {
           </ol>
           <span className="muted">Network: {study.networks.find((n) => n.id === on.result.networkId)?.name}</span>
           <span className="muted">Volume, PHF, HV %, peds. Lanes and timing unchanged.</span>
-          {!exported(on) ? <button type="button" className="primary" onClick={() => one(on)}>Export file</button>
-            : merged(on) ? <button type="button" onClick={() => one(on)}>Export file again</button>
-              : <button type="button" className="primary" onClick={() => { setMerged(on, true); setPicked(''); }}>{ready.filter((f) => !merged(f)).length > 1 ? 'Merged, next file' : 'Merged'}</button>}
+          {!exported(on) ? <button type="button" className="primary" onClick={() => one(on)}><Icon name="download" />Export file</button>
+            : merged(on) ? <button type="button" onClick={() => one(on)}><Icon name="download" />Export file again</button>
+              : <button type="button" className="primary" onClick={() => { setMerged(on, true); setPicked(''); }}><Icon name="check" />{ready.filter((f) => !merged(f)).length > 1 ? 'Merged, next file' : 'Merged'}</button>}
           {on.errors.length > 0 && <Issues issues={on.errors} go={(i) => goTo(i, on.result.period.id)} />}
           {on.file.movedUturns.length > 0 && (
             <><h3>U-turns added to through</h3><span className="muted">No left turn lane in Synchro</span>
@@ -145,7 +146,7 @@ function Improvements({ study, results, edit }: { study: Study; results: Results
           <button type="button" className="icon" aria-label="Remove improvement scenario" onClick={() => edit((s) => ({ ...s, improvements: s.improvements.filter((x) => x.id !== m.id) }))}><Cross /></button>
         </div>
       ))}
-      <div><button type="button" disabled={years.length === 0} onClick={() => edit((s) => ({ ...s, improvements: [...s.improvements, { id: crypto.randomUUID(), year: years.at(-1)!.entry.id, network: null }] }))}>Add improvement scenario</button></div>
+      <div><button type="button" disabled={years.length === 0} onClick={() => edit((s) => ({ ...s, improvements: [...s.improvements, { id: crypto.randomUUID(), year: years.at(-1)!.entry.id, network: null }] }))}><Icon name="plus" />Add improvement scenario</button></div>
     </section>
   );
 }

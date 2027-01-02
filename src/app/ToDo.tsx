@@ -4,6 +4,7 @@ import type { ToDo as Item } from '../study/todo.ts';
 import { Tick } from './parts.tsx';
 import type { Go, Outcome } from './place.ts';
 import type { Edit } from './useStudy.ts';
+import { Icon } from './icons.tsx';
 
 const LIMIT = 100;
 
@@ -30,7 +31,7 @@ export function ToDo({ outcome, edit, go }: { outcome: Outcome; edit: Edit; go: 
   return (
     <main className="screen">
       <div className="content">
-        <div className="title"><h1>Pending</h1></div>
+        <div className="title"><h1><Icon name="clock-alert" size={20} />Pending</h1></div>
         {list.length === 0 ? <span>None</span> : (
           <div className="todos">
             {list.slice(0, LIMIT).map((t) => {
@@ -80,7 +81,7 @@ export function ToDo({ outcome, edit, go }: { outcome: Outcome; edit: Edit; go: 
             <span className="muted">Number: items pending. ✓: ready</span>
           </>
         )}
-        <button type="button" onClick={() => go('export')}>Go to Export</button>
+        <button type="button" onClick={() => go('export')}><Icon name="file-up" />Go to Export</button>
       </div></aside>
     </main>
   );

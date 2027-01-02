@@ -7,9 +7,10 @@ import type { Plan } from '../study/scenarios.ts';
 import type { DevelopmentEntry, Period, RestrictionEntry, RouteEntry, Study } from '../study/study.ts';
 import { type CellAt, gridKeys, gridPaste } from './grid.ts';
 import { type MapView, NetworkMap, useMapHeight } from './NetworkMap.tsx';
-import { Chip, Cross, Field, Segments, Title } from './parts.tsx';
+import { Chip, Cross, Field, Segments, Title, VIEWS } from './parts.tsx';
 import type { Go } from './place.ts';
 import type { Edit } from './useStudy.ts';
+import { Icon, type IconName } from './icons.tsx';
 
 type Tab = 'roads' | 'passBy' | 'closed';
 
@@ -94,7 +95,7 @@ export function Distribution({ study, results, plan, edit, go, picked, start, sa
   const title = development.name.trim() || 'No name';
   const tools = (zoom: ReactNode) => (
     <div className="row middle">
-      <Segments label="Direction" value={kind} onPick={setKind} options={[{ id: 'in', text: <>Inbound {tag(total('in'))}</> }, { id: 'out', text: <>Outbound {tag(total('out'))}</> }]} />
+      <Segments label="Direction" value={kind} onPick={setKind} options={[{ id: 'in', icon: 'log-in', text: <>Inbound {tag(total('in'))}</> }, { id: 'out', icon: 'log-out', text: <>Outbound {tag(total('out'))}</> }]} />
       <Segments label="Routes" value={development.routing} onPick={setMode} options={[{ id: 'percent', text: '% by road' }, { id: 'routes', text: 'Pick on map' }]} />
       {study.networks.length > 1 && (
         <select className="auto" aria-label="Routes on network" value={routeNetworkId(study, results) ?? ''} onChange={(e) => edit((s) => ({ ...s, routeNetwork: e.target.value }))}>
@@ -105,17 +106,17 @@ export function Distribution({ study, results, plan, edit, go, picked, start, sa
     </div>
   );
   const errors = (routing?.errors ?? []).filter((e) => tabOf(e) === tab);
-  const flag = (of: Tab, text: string) => {
+  const flag = (of: Tab, text: string, icon: IconName) => {
     const n = of === 'closed' ? plan.routeErrors.filter((e) => tabOf(e) === of).length : (routing?.errors ?? []).filter((e) => tabOf(e) === of).length;
-    return { id: of, text: n === 0 ? text : <>{text} <span className="count" aria-label={`${n} pending`}>{n}</span></> };
+    return { id: of, icon, text: n === 0 ? text : <>{text} <span className="count" aria-label={`${n} pending`}>{n}</span></> };
   };
 
   return (
     <main className="screen">
       <div className="content tight">
         <Title text={`Trip distribution: ${title}`} step="distribution" go={go} next={next && { text: next.name.trim() || 'No name', go: () => go('distribution', { development: next.id }) }}>
-          <Segments label="Section" value={tab} onPick={setTab} options={[flag('roads', 'Roads'), flag('passBy', 'Pass-by'), flag('closed', 'Closed turns')]} />
-          <Segments label="View" value={view} onPick={setView} options={[{ id: 'map', text: 'Map' }, { id: 'both', text: 'Both' }, { id: 'table', text: 'Table' }]} />
+          <Segments label="Section" value={tab} onPick={setTab} options={[flag('roads', 'Roads', 'route'), flag('passBy', 'Pass-by', 'repeat'), flag('closed', 'Closed turns', 'ban')]} />
+          <Segments label="View" value={view} onPick={setView} options={VIEWS} />
         </Title>
         {view === 'table' ? tools(null) : (
           <RouteMap key={`${development.id} ${kind} ${development.routing}`} network={network} routes={routes} kind={kind} name={name} title={title} drives={drives} height={height} head={tools}
@@ -203,7 +204,7 @@ function Roads({ study, plan, development, network, ends, periods, routes, kind,
             </tbody>
           </table>
         </div>
-        {drawn.length > 0 && <div className="row"><button type="button" onClick={copyReversed}>Copy reversed to {kind === 'in' ? 'outbound' : 'inbound'}</button></div>}
+        {drawn.length > 0 && <div className="row"><button type="button" onClick={copyReversed}><Icon name="arrow-left-right" />Copy reversed to {kind === 'in' ? 'outbound' : 'inbound'}</button></div>}
       </>
     );
   }
@@ -338,10 +339,10 @@ function RouteMap({ network, routes, kind, name, title, drives, height, head, ad
       {paths.length > 1 && <Segments label="Route option" value={String(Math.min(option, paths.length - 1))} onPick={(i) => setOption(Number(i))}
         options={paths.map((p, i) => ({ id: String(i), text: `Route ${i + 1}${p.distance === null ? '' : `, ${Math.round(p.distance).toLocaleString('en-US')} ${network.units === 'metric' ? 'm' : 'ft'}`}` }))} />}
       <label className="check">Share, %<input type="text" inputMode="decimal" className="short" value={share} onChange={(e) => setShare(e.target.value)} /></label>
-      {left > 0 && <button type="button" onClick={() => setShare(String(left))}>Use remaining {show(left)}</button>}
-      <button type="button" disabled={picks.length === 0} onClick={() => { setPicks(picks.slice(0, -1)); setOption(0); }}>Undo pick</button>
-      <button type="button" disabled={percent(share) === null || picks.length > 0} onClick={() => { add([], share.trim()); done(); }}>Add as outside</button>
-      <button type="button" className="primary" disabled={!path || percent(share) === null} onClick={() => { add(path!.nodes, share.trim()); done(); }}>Add route</button>
+      {left > 0 && <button type="button" onClick={() => setShare(String(left))}><Icon name="equal" />Use remaining {show(left)}</button>}
+      <button type="button" disabled={picks.length === 0} onClick={() => { setPicks(picks.slice(0, -1)); setOption(0); }}><Icon name="undo-2" />Undo pick</button>
+      <button type="button" disabled={percent(share) === null || picks.length > 0} onClick={() => { add([], share.trim()); done(); }}><Icon name="plus" />Add as outside</button>
+      <button type="button" className="primary" disabled={!path || percent(share) === null} onClick={() => { add(path!.nodes, share.trim()); done(); }}><Icon name="plus" />Add route</button>
     </div>
   );
   // A small arrow in the middle of a road, in the direction of the cars.
@@ -468,7 +469,7 @@ function Restrictions({ study, plan, edit, network }: { study: Study; plan: Plan
           })}
         </div>
       )}
-      <div><button type="button" onClick={() => edit((s) => ({ ...s, restrictions: [...s.restrictions, { id: crypto.randomUUID(), node: s.restrictions.at(-1)?.node ?? '', movement: '', uturn: '', year: s.restrictions.at(-1)?.year ?? '' }] }))}>Add closed turn</button></div>
+      <div><button type="button" onClick={() => edit((s) => ({ ...s, restrictions: [...s.restrictions, { id: crypto.randomUUID(), node: s.restrictions.at(-1)?.node ?? '', movement: '', uturn: '', year: s.restrictions.at(-1)?.year ?? '' }] }))}><Icon name="plus" />Add closed turn</button></div>
     </>
   );
 }

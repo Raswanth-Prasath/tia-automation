@@ -19,6 +19,7 @@ import { ToDo } from './ToDo.tsx';
 import { Trips } from './Trips.tsx';
 import { blankStudy, useSettled, useStudy } from './useStudy.ts';
 import { Volumes } from './Volumes.tsx';
+import { Icon } from './icons.tsx';
 
 /** The volumes, files and to-do list, which take the longest. */
 function finish(base: Pick<Outcome, 'study' | 'results' | 'plan' | 'scope'>): Outcome {
@@ -105,6 +106,7 @@ export function App() {
   };
 
   const { scenarios, files, reports, toDo } = outcome;
+  const ready = files.filter((f) => f.signature !== '').length;
   const goTo = ({ step, text, node }: Issue, period: string) => {
     const at = toDo.find((t) => t.key === text);
     go(step, { ...(node === undefined ? {} : { node, period }), ...(at?.development ? { development: at.development } : {}), tab: at?.tab ?? null });
@@ -117,12 +119,17 @@ export function App() {
       <header>
         <strong>TIA volumes</strong>
         <span className="muted grow">{study.name}{unsaved ? ' (not saved)' : ''}</span>
-        {scenarios.length > 0 && <span className="ready">{files.filter((f) => f.signature !== '').length} of {scenarios.length} files ready</span>}
+        {scenarios.length > 0 && (
+          <div className="ready">
+            <progress aria-label="Volume sets ready" value={ready} max={scenarios.length} />
+            {ready} of {scenarios.length} volume sets ready
+          </div>
+        )}
         <div className="row">
-          <button type="button" onClick={undo} disabled={!canUndo}>Undo</button>
-          <button type="button" onClick={startNew}>New</button>
-          <button type="button" onClick={() => openInput.current?.click()}>Open</button>
-          <button type="button" onClick={save}>Save</button>
+          <button type="button" onClick={undo} disabled={!canUndo}><Icon name="undo-2" />Undo</button>
+          <button type="button" className="new" onClick={startNew}><Icon name="file-plus" />New</button>
+          <button type="button" className="open" onClick={() => openInput.current?.click()}><Icon name="folder-open" />Open</button>
+          <button type="button" className="save" onClick={save}><Icon name="save" />Save</button>
         </div>
         <input ref={openInput} type="file" accept=".tia" hidden aria-label="Open study"
           onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
